@@ -1,2 +1,71 @@
-# dugerior
-A $5 experiential logic core for your AI agents. All yours.
+# Dugerior
+
+**A $5 experiential logic core for your AI agents. All yours.**
+
+Your agents write down what happened and how it relates to what they already know: `=` says the same, `≈` partly the same, `≠` cannot both be true. Dugerior follows those relations and tells you what nobody wrote: a new conclusion, a contradiction, a gap worth testing. Every result comes with its evidence, in plain `.md` files you can open and read.
+
+It works with Claude Code, Codex, Cursor, Gemini CLI and Antigravity, on your computer or on an ESP32 with 520 KB of RAM that boots its own Linux from a wall charger.
+
+This repository holds the computer version, which needs no board. The ESP32 version is not here yet.
+
+## Try it
+
+You need Node.js 18 or newer. The package is not on npm, so run it from a copy of this repository:
+
+```
+git clone https://github.com/SuspiciouSt3w/dugerior
+cd dugerior
+node cli.js demo
+```
+
+The demo uses made-up notes in a temporary folder and leaves your settings alone. Part of what it prints:
+
+```
+── What follows from the relations? Nobody wrote these lines.
+contradiction: fast-menu ≠ patience-pays
+  because fast-menu = new-year-plan ; new-year-plan = no-shortcuts ; no-shortcuts = patience-pays ; fast-menu ≠ patience-pays
+```
+
+## Use it
+
+```
+node cli.js setup
+```
+
+It lists the agents it found and asks before changing anything. Then open a new session and say: *"Get to know me and remember it."* Already have a folder of notes? `node cli.js setup --notes FOLDER`. To disconnect everything and keep your notes: `node cli.js remove`.
+
+## Experiment in Google Colab
+
+Colab is not a second AI here. It is the place for experiments, so that an idea does not stay a theory: your own agent thinks of an experiment, Colab simulates it and only gives back the result. Your agent then judges the result and writes the lesson into the memory, together with the condition under which it holds. Colab does not write to your memory.
+
+[`colab/contradiction.ipynb`](colab/contradiction.ipynb) is a first small example with a made-up world: two lessons contradict each other, both runs are replayed, and the missing condition becomes a note. The loop is not automatic yet: in this notebook ready-made code plays the agent's part, only for the demonstration, and writes to a temporary made-up memory. It needs no key and no personal notes. It has been run in Google Colab.
+
+## What is different
+
+- **It reasons over relations.** A small engine reports contradictions, conclusions and open questions, each with the chain of notes behind it. No second AI model is involved.
+- **A map of what worked.** Notes sit by success and speed, judged from your reactions.
+- **Everything can be undone.** Agents may change any note; every change is kept in a history.
+- **Sessions start knowing you.** In Claude Code, the note `me` is loaded at the start and related notes are looked up on every message.
+- **No server, no account, no dependencies.** One C program under 200 KB. The memory itself stays on your disk; what an agent reads goes to that agent's provider, like anything else you show it.
+
+## What it does not do
+
+- It does not make a model smarter. It works on what your agents have written down.
+- Search is by words, not by meaning.
+- Discovery is only as good as the relations written in the notes. A gap percentage is a ranking score, not a probability.
+- Automatic loading at session start works in Claude Code only. Other agents get the tools and the rules, and decide themselves.
+- Windows only through WSL. Engines for macOS and Linux, Intel/AMD and ARM, are included; so far only Linux on Intel/AMD has been tested.
+- Notes are plain text. Do not store passwords in them.
+
+## Related work
+
+- [avenoxbeyin](https://github.com/avenoxai/avenoxbeyin) was the first inspiration for this project.
+- [LinaX(cyd)](https://hackaday.io/project/207415) also boots Linux on a classic ESP32 without extra RAM.
+
+Most of the code was written with AI agents, under human direction and testing.
+
+## License
+
+Apache-2.0, see `LICENSE`. It does not grant the right to use the Dugerior name. The prebuilt engines contain musl libc and may contain parts of the Zig runtime, see `THIRD_PARTY_LICENSES`.
+
+The Linux kernel changes of the ESP32 version will be GPL-2.0.

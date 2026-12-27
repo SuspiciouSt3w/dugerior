@@ -1,0 +1,28 @@
+{
+  "name": "dugerior",
+  "displayName": "Dugerior",
+  "version": "0.3.0",
+  "description": "An experiential logic core for your AI agents: it infers conclusions, contradictions and gaps from what they lived through, in plain .md files you can read.",
+  "license": "Apache-2.0",
+  "private": true,
+  "bin": "cli.js",
+  "files": [
+    "cli.js",
+    "engine",
+    "examples",
+    "src",
+    "NOTICE",
+    "THIRD_PARTY_LICENSES"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "os": [
+    "darwin",
+    "linux"
+  ],
+  "cpu": [
+    "x64",
+    "arm64"
+  ]
+}
