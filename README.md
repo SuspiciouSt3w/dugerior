@@ -6,7 +6,7 @@ Run it locally on macOS or Linux, explore the [memory map in Obsidian](#use-duge
 
 ## Try the demo
 
-Use Node.js 18 or later. Dugerior is not published on npm. From a terminal with access to this repository, run
+Use Node.js 18 or later. The full npm package is awaiting publication. From a terminal with access to this repository, run
 
 ```sh
 git clone https://github.com/SuspiciouSt3w/dugerior.git
@@ -79,7 +79,7 @@ Run `npm test` from the repository root to test the desktop engine, plugin integ
 
 ```sh
 npm run pack:local
-npx --offline --yes --package ./dist/dugerior-0.4.0.tgz dugerior demo
+npx --offline --yes --package ./dist/dugerior-0.4.1.tgz dugerior demo
 ```
 
 The archive includes the desktop engine, examples, Obsidian plugin and licenses. ESP32 sources and Colab experiments stay in the repository.

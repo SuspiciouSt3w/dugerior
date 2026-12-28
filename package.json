@@ -1,7 +1,7 @@
 {
   "name": "dugerior",
   "displayName": "Dugerior",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Trace claims, contradictions and open questions across Markdown notes with AI agents and Obsidian.",
   "license": "Apache-2.0",
   "private": true,
@@ -42,5 +42,13 @@
   "scripts": {
     "test": "node tests/obsidian.cjs && node tests/package.cjs",
     "pack:local": "node tests/package.cjs --keep"
-  }
+  },
+  "keywords": [
+    "ai-agents",
+    "memory",
+    "markdown",
+    "mcp",
+    "obsidian",
+    "knowledge-graph"
+  ]
 }

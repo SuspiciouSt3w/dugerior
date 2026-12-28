@@ -28,7 +28,7 @@ try {
   const examples = ['fast-menu', 'me', 'new-year-plan', 'no-shortcuts', 'old-oven', 'patience-pays', 'sourdough', 'weekend-market'];
   const names = ['LICENSE', 'README.md', ...meta.files.filter(p => !p.includes('*')), ...examples.map(n => 'examples/' + n + '.md')];
   for (const name of names) {
-    const from = path.join(root, name), to = path.join(stage, name);
+    const from = path.join(root, name === 'README.md' ? 'npm/README.md' : name), to = path.join(stage, name);
     assert.equal(fs.realpathSync(from), from);
     assert.ok(fs.lstatSync(from).isFile());
     fs.mkdirSync(path.dirname(to), { recursive: true });
@@ -37,11 +37,21 @@ try {
   const { private: locked, scripts, ...release } = meta;
   assert.equal(locked, true);
   fs.writeFileSync(path.join(stage, 'package.json'), JSON.stringify(release, null, 2) + '\n');
+  const guide = fs.readFileSync(path.join(stage, 'README.md'), 'utf8');
+  assert.match(guide, /npx dugerior demo/);
+  assert.match(guide, /npx dugerior setup --obsidian/);
+  assert.doesNotMatch(guide, /git clone|node cli\.js|not published on npm|\.github\.com/);
   const [pack] = JSON.parse(run('npm', ['pack', '--json', '--pack-destination', temp], stage));
   assert.deepEqual(pack.files.map(f => f.path).sort(), [...names, 'package.json'].sort());
   const archive = path.join(temp, pack.filename);
   const runPackage = (...args) => run('npx', ['--offline', '--yes', '--package', archive, 'dugerior', ...args]);
   assert.match(runPackage('demo'), /contradiction: fast-menu ≠ patience-pays/);
+  const project = path.join(temp, 'consumer');
+  fs.mkdirSync(project);
+  fs.writeFileSync(path.join(project, 'package.json'), '{"private":true}');
+  run('npm', ['install', '--offline', '--no-save', archive], project);
+  const direct = (...args) => run('npx', ['dugerior', ...args], project);
+  assert.match(direct('demo'), /contradiction: fast-menu ≠ patience-pays/);
   const vault = path.join(temp, 'Test vault');
   fs.mkdirSync(path.join(vault, '.obsidian'), { recursive: true });
   fs.mkdirSync(path.join(temp, '.codex'));
@@ -53,6 +63,7 @@ try {
     assert.deepEqual(fs.readFileSync(path.join(plugin, file)), fs.readFileSync(path.join(stage, 'obsidian', file)));
   }
   assert.ok(run('node', [installed, 'status']).trim());
+  for (const cmd of ['status', 'discover', 'history']) direct(cmd);
   runPackage('remove');
   assert.ok(!fs.existsSync(installed) && fs.existsSync(plugin));
   const hash = createHash('sha256').update(fs.readFileSync(archive)).digest('hex');
