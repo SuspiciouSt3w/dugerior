@@ -112,7 +112,7 @@ class Aktarma:
                 pass
 
     def iste(self, yontem, b):
-        i = urllib.request.Request(self.adres, b, {"Content-Type": "application/octet-stream", "User-Agent": "synapos-kopru"}, method=yontem)
+        i = urllib.request.Request(self.adres, b, {"Content-Type": "application/octet-stream", "User-Agent": "dugerior-bridge"}, method=yontem)
         try:
             with urllib.request.urlopen(i, timeout=40) as c:
                 self.bitti = c.headers.get("x-bitti") == "1"
@@ -176,7 +176,7 @@ def anahtar():
     return a
 
 
-# Noise_NNpsk0_25519_ChaChaPoly_BLAKE2b with prologue "synapOS-1"
+# Noise_NNpsk0_25519_ChaChaPoly_BLAKE2b with fixed v1 prologue for compatibility with deployed boards
 # Local X25519 (RFC 7748) and ChaCha20-Poly1305 (RFC 8439) keep the bridge dependency-free.
 P = 2**255 - 19
 
@@ -279,7 +279,7 @@ def ileti_yaz(s, b):
 def el_sik(s, psk):
     """Return send and receive keys."""
     h = ck = b"Noise_NNpsk0_25519_ChaChaPoly_BLAKE2b".ljust(64, b"\0")
-    h = ozet(h, b"synapOS-1")
+    h = ozet(h, bytes.fromhex("73796e61704f532d31"))
     ck, t, k = hkdf(ck, psk, 3)
     h = ozet(h, t)
     ozel = secrets.token_bytes(32)
@@ -432,7 +432,7 @@ def isle(m):
     y, p = m.get("method"), m.get("params") or {}
     if y == "initialize":
         return {"protocolVersion": p.get("protocolVersion", ILK_SURUM), "capabilities": {"tools": {}},
-                "serverInfo": {"name": "synapos-hafiza", "version": "0.1"}, "instructions": ANLATIM}
+                "serverInfo": {"name": "dugerior-memory", "version": "0.1"}, "instructions": ANLATIM}
     if y == "ping":
         return {}
     if y == "tools/list":

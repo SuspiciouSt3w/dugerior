@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Encrypted port for synap.c using the standard handshake
- * Noise_NNpsk0_25519_ChaChaPoly_BLAKE2b (noiseprotocol.org revision 34), prologue "synapOS-1".
+ * Noise_NNpsk0_25519_ChaChaPoly_BLAKE2b (noiseprotocol.org revision 34), fixed v1 prologue for compatibility with deployed boards.
  * Monocypher 4.0.2 primitives (BSD-2/CC0). Both peers need the same 32-byte key from the first message.
  * Each Noise message has a two-byte big-endian length and body. Transport type 0 means data, 1 means end with a status byte in replies.
  * Read the key at flash offset 0x28e064 after the network fields in word units on the instruction bus. All ff or all 00 disables the port. */
@@ -71,7 +71,7 @@ static int el_sik(int c)
 	memcpy(o, p, 32);
 	for (i = 0; ; i++) {
 		if (i > 8 || !anahtar_sec(i, g)) goto son;
-		memcpy(E.h, ad, 64); memcpy(E.ck, ad, 64); kat((u8 *)"synapOS-1", 9);
+		memcpy(E.h, ad, 64); memcpy(E.ck, ad, 64); kat((u8[]){0x73,0x79,0x6e,0x61,0x70,0x4f,0x53,0x2d,0x31}, 9);
 		hkdf(E.ck, a, b, g, 32); kat(a, 64); memcpy(E.k, b, 32); E.n = 0;
 		kat(o, 32); anahtarla(o, 32); memcpy(b, p + 32, 16); memcpy(a, p + 32, 16);
 		if (!ac(E.k, E.n, E.h, 64, a, 0)) break;

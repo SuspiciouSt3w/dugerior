@@ -65,11 +65,11 @@ index 000000000..ed79c40ff
 +/* ESP32-S3 N16R8 board with 8 MB PSRAM and Wi-Fi via esp-hosted on core 0 */
 +#include "esp32s3-devkit-c1.dts"
 +/ { model = "ESP32-S3 N16R8"; };
-diff --git a/arch/xtensa/boot/dts/synapos-klasik-ag.dts b/arch/xtensa/boot/dts/synapos-klasik-ag.dts
+diff --git a/arch/xtensa/boot/dts/dugerior-klasik-ag.dts b/arch/xtensa/boot/dts/dugerior-klasik-ag.dts
 new file mode 100644
 index 000000000..4b532249c
 --- /dev/null
-+++ b/arch/xtensa/boot/dts/synapos-klasik-ag.dts
++++ b/arch/xtensa/boot/dts/dugerior-klasik-ag.dts
 @@ -0,0 +1,54 @@
 +#define AG
 +// SPDX-License-Identifier: GPL-2.0-or-later
@@ -125,11 +125,11 @@ index 000000000..4b532249c
 +		intc: intc@3ff00104 { compatible = "esp,esp32-intc"; reg = <0x3ff00104 0x114>; #interrupt-cells = <2>; interrupt-controller; interrupt-parent = <&pic>; };
 +	};
 +};
-diff --git a/arch/xtensa/boot/dts/synapos-klasik-kart.dts b/arch/xtensa/boot/dts/synapos-klasik-kart.dts
+diff --git a/arch/xtensa/boot/dts/dugerior-klasik-kart.dts b/arch/xtensa/boot/dts/dugerior-klasik-kart.dts
 new file mode 100644
 index 000000000..4226164fd
 --- /dev/null
-+++ b/arch/xtensa/boot/dts/synapos-klasik-kart.dts
++++ b/arch/xtensa/boot/dts/dugerior-klasik-kart.dts
 @@ -0,0 +1,54 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
@@ -185,11 +185,11 @@ index 000000000..4226164fd
 +		intc: intc@3ff00104 { compatible = "esp,esp32-intc"; reg = <0x3ff00104 0x114>; #interrupt-cells = <2>; interrupt-controller; interrupt-parent = <&pic>; };
 +	};
 +};
-diff --git a/arch/xtensa/boot/dts/synapos-klasik-radyo.dts b/arch/xtensa/boot/dts/synapos-klasik-radyo.dts
+diff --git a/arch/xtensa/boot/dts/dugerior-klasik-radyo.dts b/arch/xtensa/boot/dts/dugerior-klasik-radyo.dts
 new file mode 100644
 index 000000000..57319781f
 --- /dev/null
-+++ b/arch/xtensa/boot/dts/synapos-klasik-radyo.dts
++++ b/arch/xtensa/boot/dts/dugerior-klasik-radyo.dts
 @@ -0,0 +1,54 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
@@ -245,11 +245,11 @@ index 000000000..57319781f
 +		intc: intc@3ff00104 { compatible = "esp,esp32-intc"; reg = <0x3ff00104 0x114>; #interrupt-cells = <2>; interrupt-controller; interrupt-parent = <&pic>; };
 +	};
 +};
-diff --git a/arch/xtensa/boot/dts/synapos-klasik-tani.dts b/arch/xtensa/boot/dts/synapos-klasik-tani.dts
+diff --git a/arch/xtensa/boot/dts/dugerior-klasik-tani.dts b/arch/xtensa/boot/dts/dugerior-klasik-tani.dts
 new file mode 100644
 index 000000000..e2bf4e83e
 --- /dev/null
-+++ b/arch/xtensa/boot/dts/synapos-klasik-tani.dts
++++ b/arch/xtensa/boot/dts/dugerior-klasik-tani.dts
 @@ -0,0 +1,54 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
@@ -305,11 +305,11 @@ index 000000000..e2bf4e83e
 +		intc: intc@3ff00104 { compatible = "esp,esp32-intc"; reg = <0x3ff00104 0x114>; #interrupt-cells = <2>; interrupt-controller; interrupt-parent = <&pic>; };
 +	};
 +};
-diff --git a/arch/xtensa/boot/dts/synapos-klasik-tarama.dts b/arch/xtensa/boot/dts/synapos-klasik-tarama.dts
+diff --git a/arch/xtensa/boot/dts/dugerior-klasik-tarama.dts b/arch/xtensa/boot/dts/dugerior-klasik-tarama.dts
 new file mode 100644
 index 000000000..b95b64c4e
 --- /dev/null
-+++ b/arch/xtensa/boot/dts/synapos-klasik-tarama.dts
++++ b/arch/xtensa/boot/dts/dugerior-klasik-tarama.dts
 @@ -0,0 +1,54 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
@@ -365,11 +365,11 @@ index 000000000..b95b64c4e
 +		intc: intc@3ff00104 { compatible = "esp,esp32-intc"; reg = <0x3ff00104 0x114>; #interrupt-cells = <2>; interrupt-controller; interrupt-parent = <&pic>; };
 +	};
 +};
-diff --git a/arch/xtensa/boot/dts/synapos-klasik-wifi-ag.dts b/arch/xtensa/boot/dts/synapos-klasik-wifi-ag.dts
+diff --git a/arch/xtensa/boot/dts/dugerior-klasik-wifi-ag.dts b/arch/xtensa/boot/dts/dugerior-klasik-wifi-ag.dts
 new file mode 100644
 index 000000000..50c70bfbb
 --- /dev/null
-+++ b/arch/xtensa/boot/dts/synapos-klasik-wifi-ag.dts
++++ b/arch/xtensa/boot/dts/dugerior-klasik-wifi-ag.dts
 @@ -0,0 +1,54 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
@@ -425,11 +425,11 @@ index 000000000..50c70bfbb
 +		intc: intc@3ff00104 { compatible = "esp,esp32-intc"; reg = <0x3ff00104 0x114>; #interrupt-cells = <2>; interrupt-controller; interrupt-parent = <&pic>; };
 +	};
 +};
-diff --git a/arch/xtensa/boot/dts/synapos-klasik-wifi.dts b/arch/xtensa/boot/dts/synapos-klasik-wifi.dts
+diff --git a/arch/xtensa/boot/dts/dugerior-klasik-wifi.dts b/arch/xtensa/boot/dts/dugerior-klasik-wifi.dts
 new file mode 100644
 index 000000000..3dc50989d
 --- /dev/null
-+++ b/arch/xtensa/boot/dts/synapos-klasik-wifi.dts
++++ b/arch/xtensa/boot/dts/dugerior-klasik-wifi.dts
 @@ -0,0 +1,54 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
@@ -485,11 +485,11 @@ index 000000000..3dc50989d
 +		intc: intc@3ff00104 { compatible = "esp,esp32-intc"; reg = <0x3ff00104 0x114>; #interrupt-cells = <2>; interrupt-controller; interrupt-parent = <&pic>; };
 +	};
 +};
-diff --git a/arch/xtensa/boot/dts/synapos-klasik.dts b/arch/xtensa/boot/dts/synapos-klasik.dts
+diff --git a/arch/xtensa/boot/dts/dugerior-klasik.dts b/arch/xtensa/boot/dts/dugerior-klasik.dts
 new file mode 100644
 index 000000000..6e2b68399
 --- /dev/null
-+++ b/arch/xtensa/boot/dts/synapos-klasik.dts
++++ b/arch/xtensa/boot/dts/dugerior-klasik.dts
 @@ -0,0 +1,53 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
@@ -544,11 +544,11 @@ index 000000000..6e2b68399
 +		intc: intc@3ff00104 { compatible = "esp,esp32-intc"; reg = <0x3ff00104 0x114>; #interrupt-cells = <2>; interrupt-controller; interrupt-parent = <&pic>; };
 +	};
 +};
-diff --git a/arch/xtensa/boot/dts/synapos-tiny-ag.dts b/arch/xtensa/boot/dts/synapos-tiny-ag.dts
+diff --git a/arch/xtensa/boot/dts/dugerior-tiny-ag.dts b/arch/xtensa/boot/dts/dugerior-tiny-ag.dts
 new file mode 100644
 index 000000000..bf4230db1
 --- /dev/null
-+++ b/arch/xtensa/boot/dts/synapos-tiny-ag.dts
++++ b/arch/xtensa/boot/dts/dugerior-tiny-ag.dts
 @@ -0,0 +1,54 @@
 +#define AG
 +// SPDX-License-Identifier: GPL-2.0-or-later
@@ -604,11 +604,11 @@ index 000000000..bf4230db1
 +		intc: intc@600c2800 { compatible = "esp,esp32-intc"; reg = <0x600c2800 0x800>; #interrupt-cells = <3>; interrupt-controller; interrupt-parent = <&pic>; };
 +	};
 +};
-diff --git a/arch/xtensa/boot/dts/synapos-tiny.dts b/arch/xtensa/boot/dts/synapos-tiny.dts
+diff --git a/arch/xtensa/boot/dts/dugerior-tiny.dts b/arch/xtensa/boot/dts/dugerior-tiny.dts
 new file mode 100644
 index 000000000..1ced1cfd3
 --- /dev/null
-+++ b/arch/xtensa/boot/dts/synapos-tiny.dts
++++ b/arch/xtensa/boot/dts/dugerior-tiny.dts
 @@ -0,0 +1,53 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/* Dugerior minimal build with CPU, interrupts, serial, flash and optional Ethernet */

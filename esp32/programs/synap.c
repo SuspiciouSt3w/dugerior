@@ -141,7 +141,7 @@ static void dhcp_yolla(int tur)
 	ioctl(D.ag, SIOCGIFHWADDR, &r); memcpy(b + 28, r.ifr_hwaddr.sa_data, 6);
 	memcpy(b + 236, "\x63\x82\x53\x63\x35\x01", 6); p = b + 242; *p++ = tur;
 	if (tur == 3) { *p++ = 50; *p++ = 4; memcpy(p, &D.aday, 4); p += 4; *p++ = 54; *p++ = 4; memcpy(p, &D.sunucu, 4); p += 4; }
-	memcpy(p, "\x0c\x07synapOS\x37\x02\x01\x03\xff", 14); sendto(D.s, b, 300, 0, (void *)&h, sizeof h);
+	memcpy(p, "\x0c\x08" "dugerior" "\x37\x02\x01\x03\xff", 15); sendto(D.s, b, 300, 0, (void *)&h, sizeof h);
 }
 #ifdef YAZILIR
 static void yeniden_basla(void);
