@@ -1,6 +1,6 @@
 # Dugerior for classic ESP32
 
-For a prebuilt installation see [INSTALL-WITH-AI.md](INSTALL-WITH-AI.md).
+No prebuilt image is included. Read the [installation guide](INSTALL-WITH-AI.md) before using a spare board.
 The source-built bootloader and this exact image have not run on a board.
 The installer has been tested only with simulated devices.
 
@@ -10,42 +10,10 @@ Thank you to **jcmvbkbc** for the classic ESP32 Linux port and **Denys Fedoryshc
 
 **Do not redistribute a vendor Wi-Fi image.** It combines a GPL-2.0-only kernel with binary-only Espressif RF libraries under Apache-2.0. Build it locally for your own board.
 
-## Distributing an image
-
-For each published image supply the matching complete corresponding
-source for GPL-2.0 parts at the exact revisions, including the Linux tree,
-all integrated drivers, local patches, configuration and scripts needed
-to build and install it. Supply the matching uClibc-ng source and changes,
-and relinkable application objects or equivalent complete source and
-instructions to rebuild and relink each static executable against a
-modified library. Preserve the LGPL rights to modify and debug those
-changes. Include all applicable copyright, attribution, license, exception,
-change and NOTICE texts for every component, including the bootloader.
-
-After the open kernel, programs and source bootloader image stages, run
-`WIFI=open tools/release.sh`. It collects the images, installer, source
-archives, configurations, notices, relinkable objects and checksums in
-`out/release/`. See OFFLINE.md for contents, host prerequisites and checks.
-Keep credentials, records, device backups and vendor images private.
-
-### Bootloader link map
-
-The nonempty sections at ESP32 load addresses in
-`build/image/idf/bootloader.map` come from ESP-IDF
-`051e4c4eb20346e043cdd47bc388fde75ff8af63`.
-
-| Components | Terms |
-| --- | --- |
-| `main`, `bootloader_support`, `esp_bootloader_format`, `efuse`, `esp_hw_support`, `esp_rom`, `esp_hal_security`, `esp_hal_wdt`, `hal`, `log` | Apache-2.0 |
-| `soc` (dport_access and gpio_periph) | Apache-2.0 OR MIT |
-| Compiler archives seen during linking | libgcc under GPL-3.0-or-later with GCC Runtime Library Exception 3.1 where marked. Picolibc has per-file terms including Tensilica MIT, Arm BSD-3-Clause and Cygnus permissive notices. |
-
-The compiler archives appear in archive selection and cross references.
-No nonempty load sections from them were found. ROM symbols such as
-memcpy are absolute addresses. The required micro-ecc checkout
-`24c60e243580c7868f4334a1ba3123481fe1aa48` (BSD-2-Clause) supplied
-no linked code. Preserve the applicable source and toolchain notices.
-The source-built bootloader is untested on hardware.
+See [distribution requirements](LICENSES.md#distributing-an-image) and the
+[bootloader component inventory](LICENSES.md#bootloader-link-map) before packaging.
+Keep the matching source and image together. See [offline builds](OFFLINE.md)
+for prerequisites and verification.
 
 ## Parts
 

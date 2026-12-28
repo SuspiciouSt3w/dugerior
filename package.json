@@ -2,7 +2,7 @@
   "name": "dugerior",
   "displayName": "Dugerior",
   "version": "0.4.0",
-  "description": "An experiential logic core for your AI agents: it infers conclusions, contradictions and gaps from what they lived through, in plain .md files you can read.",
+  "description": "Trace claims, contradictions and open questions across Markdown notes with AI agents and Obsidian.",
   "license": "Apache-2.0",
   "private": true,
   "bin": {
