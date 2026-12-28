@@ -1,0 +1,35 @@
+.dugerior-harita.view-content { padding: 0; overflow: hidden; }
+.dugerior-bekle { padding: 3em 1.5em; text-align: center; color: var(--text-muted); }
+
+.dugerior-alan { --zemin: var(--background-primary); --cizgi: var(--text-normal); --vurgu: var(--interactive-accent); position: relative; width: 100%; height: 100%; overflow: hidden; background: var(--zemin); touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
+.dugerior-alan.surukle { cursor: grabbing; }
+.dugerior-alan svg { width: 100%; height: 100%; display: block; pointer-events: none; }
+.dugerior-alan .izgara { stroke: var(--cizgi); stroke-opacity: .05; fill: none; }
+.dugerior-alan .eksen { stroke: var(--cizgi); stroke-opacity: .16; fill: none; }
+.dugerior-alan .uc { fill: var(--text-muted); font-size: 11.5px; paint-order: stroke; stroke: var(--zemin); stroke-width: 5px; stroke-linejoin: round; }
+.dugerior-alan .bag { stroke: var(--cizgi); stroke-opacity: .2; transition: stroke .18s, stroke-opacity .18s; }
+.dugerior-alan .bag.uzak { stroke-opacity: .07; }
+.dugerior-alan .bag.zit { stroke: var(--text-error); stroke-opacity: .6; }
+.dugerior-alan .nokta { fill: var(--renk, var(--graph-node, var(--text-muted))); outline: none; }
+.dugerior-alan .nokta.puansiz { fill-opacity: .55; }
+.dugerior-alan .etiket { fill: var(--text-muted); font-size: var(--punto); text-anchor: middle; }
+.dugerior-alan .etiket.odak { fill: var(--text-normal); paint-order: stroke; stroke: var(--zemin); stroke-width: 4px; stroke-linejoin: round; }
+.dugerior-alan .bag.parla:not(.zit) { stroke: var(--vurgu); stroke-opacity: .8; }
+.dugerior-alan .nokta.secili, .dugerior-alan .nokta:focus-visible { stroke: var(--text-normal); stroke-width: 2px; fill-opacity: 1; }
+
+.dugerior-metin { max-width: var(--file-line-width, 700px); margin: 0 auto; }
+.dugerior-bulgu { padding: .3em 0; overflow-wrap: anywhere; }
+.dugerior-isaret { font-weight: 600; color: var(--text-muted); }
+.dugerior-isaret.zit { color: var(--text-error); }
+.dugerior-kanit { color: var(--text-muted); font-size: var(--font-ui-small); }
+@media (prefers-reduced-motion: reduce) { .dugerior-alan .bag { transition: none; } }
+.dugerior-liste.view-content { padding: var(--size-4-2, 8px); overflow-y: auto; }
+.dugerior-satir { overflow-wrap: anywhere; }
+
+.dugerior-system { border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); padding: 1em; background: var(--background-secondary); }
+.dugerior-system-head, .dugerior-system-links { display: flex; align-items: center; gap: .6em; flex-wrap: wrap; }
+.dugerior-system-head { justify-content: space-between; }
+.dugerior-system-links { margin-top: 1em; }
+.dugerior-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(9em, 1fr)); gap: .8em; margin: 1em 0; font-family: var(--font-monospace); }
+.dugerior-metrics small { font-family: var(--font-interface); color: var(--text-muted); }
+.dugerior-system progress { accent-color: var(--interactive-accent); width: 100%; height: 6px; }

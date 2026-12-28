@@ -40,6 +40,22 @@ node cli.js setup
 
 It lists the agents it found and asks before changing anything. Then open a new session and say: *"Get to know me and remember it."* Already have a folder of notes? `node cli.js setup --notes FOLDER`. To disconnect everything and keep your notes: `node cli.js remove`.
 
+## Use Dugerior in Obsidian
+
+From the repository root, pass the path of an existing Obsidian vault on macOS or Linux.
+
+```sh
+node cli.js setup --obsidian "/path/to/My Vault"
+```
+
+This installs the computer engine, offers to connect detected agents and copies the [Dugerior plugin](obsidian/) into the vault. Add `--notes "/path/to/memory"` to select an existing Dugerior folder. The vault and memory can live in different places.
+
+Reload the vault and enable **Dugerior** in **Settings → Community plugins**. Open **Dugerior: Open memory map** from the command palette. The map reads scores and relations directly from the engine. The symbols `=`, `≈` and `≠` keep their original meanings.
+
+Open **Dugerior: Open system workspace** to see memory changes. To inspect a running ESP32, choose the local bridge or relay in Dugerior settings. The workspace shows Linux uptime, process count, free memory and saved Lua programs. Run history requires the local bridge. The plugin only reads from the board. This command does not flash it.
+
+Setup leaves other plugins and their enablement settings alone. A different plugin at the same path stops installation. To uninstall the plugin, use Obsidian's community plugin settings. `node cli.js remove` only removes the computer integration.
+
 ## Experiment in Google Colab
 
 Colab is not a second AI here. It is the place for experiments, so that an idea does not stay a theory: your own agent thinks of an experiment, Colab simulates it and only gives back the result. Your agent then judges the result and writes the lesson into the memory, together with the condition under which it holds. Colab does not write to your memory.

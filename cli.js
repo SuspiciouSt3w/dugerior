@@ -242,13 +242,61 @@ const AGENTS = {
 
 const ask = q => new Promise(r => { const i = readline.createInterface({ input: process.stdin, output: process.stdout }); i.question(q, a => { i.close(); r(a); }); });
 
+// A vault is explicitly selected. Never edit Obsidian's trust or enablement settings.
+const pluginFiles = ['main.js', 'manifest.json', 'styles.css', 'THIRD_PARTY_LICENSES'];
+function planPlugin(argv) {
+  const index = argv.indexOf('--obsidian');
+  if (index < 0) return null;
+  const arg = argv[index + 1];
+  if (!arg || arg.startsWith('-')) throw new Fail('--obsidian needs an existing vault folder');
+  const vault = fs.realpathSync(arg);
+  const configDir = path.join(vault, '.obsidian');
+  const plugins = path.join(configDir, 'plugins');
+  const target = path.join(plugins, ID);
+  if (!fs.lstatSync(configDir, { throwIfNoEntry: false })?.isDirectory())
+    throw new Fail('Select a vault with a real .obsidian folder.');
+  for (const dir of [plugins, target]) {
+    const entry = fs.lstatSync(dir, { throwIfNoEntry: false });
+    if (entry && !entry.isDirectory()) throw new Fail('Unsafe plugin path: ' + dir);
+  }
+  const files = pluginFiles.map(name => [name, fs.readFileSync(path.join(__dirname, 'obsidian', name))]);
+  const existing = fs.existsSync(target);
+  if (existing) {
+    for (const [name, bytes] of files) {
+      const file = path.join(target, name);
+      if (!fs.lstatSync(file, { throwIfNoEntry: false })?.isFile() || !fs.readFileSync(file).equals(bytes))
+        throw new Fail('A different plugin already exists at ' + target + '. Nothing overwritten.');
+    }
+  }
+  return { target, existing, install() {
+    if (existing) return;
+    fs.mkdirSync(plugins, { recursive: true });
+    fs.mkdirSync(target);
+    const created = [];
+    try {
+      for (const [name, bytes] of files) {
+        const file = path.join(target, name);
+        fs.copyFileSync(path.join(__dirname, 'obsidian', name), file, fs.constants.COPYFILE_EXCL);
+        created.push(file);
+        if (!fs.readFileSync(file).equals(bytes)) throw new Fail('Plugin copy failed verification.');
+      }
+    } catch (err) {
+      for (const file of created) fs.unlinkSync(file);
+      fs.rmdirSync(target);
+      throw err;
+    }
+  }};
+}
+
 async function setup(argv) {
+  const plugin = planPlugin(argv);
   const yes = argv.includes('--yes') || argv.includes('-y'), n = argv.indexOf('--notes');
-  if (n >= 0 && !argv[n + 1]) throw new Fail('--notes needs a folder');
+  if (n >= 0 && (!argv[n + 1] || argv[n + 1].startsWith('-'))) throw new Fail('--notes needs a folder');
   const notes = path.resolve(n >= 0 ? argv[n + 1] : notesDir());
   run(['skala']); // the engine must work here before anything is changed
   const found = Object.entries(AGENTS).filter(([, a]) => a.seen());
   console.log(`${TITLE} ${VERSION}\n\nNotes:   ${notes}${fs.existsSync(notes) ? ' (existing folder, your files stay as they are)' : ''}\nProgram: ${path.dirname(CLI)}`);
+  if (plugin) console.log(`Obsidian: ${plugin.target} (${plugin.existing ? "already installed" : "enable manually"})`);
   for (const [k, a] of found) console.log(`Connect: ${k}  (${a.file})`);
   if (!found.length) console.log('Connect: no supported agent found. Any MCP client can run the command shown at the end.');
   if (!yes) {
@@ -259,11 +307,17 @@ async function setup(argv) {
   if (path.resolve(__dirname) !== path.resolve(app)) {
     fs.rmSync(app, { recursive: true, force: true }); fs.mkdirSync(path.join(app, 'engine'), { recursive: true });
     for (const f of ['cli.js', 'package.json', 'LICENSE', 'NOTICE', 'THIRD_PARTY_LICENSES']) fs.copyFileSync(path.join(__dirname, f), path.join(app, f));
+    fs.mkdirSync(path.join(app, 'obsidian'));
+    for (const f of pluginFiles) fs.copyFileSync(path.join(__dirname, 'obsidian', f), path.join(app, 'obsidian', f));
     const e = path.join(app, 'engine', path.basename(ENGINE)); fs.copyFileSync(ENGINE, e); fs.chmodSync(e, 0o755);
   }
   fs.mkdirSync(notes, { recursive: true });
   save(CONFIG, JSON.stringify({ notes }, null, 2) + '\n');
   console.log('');
+  if (plugin) {
+    plugin.install();
+    console.log('In Obsidian, reload the vault and enable Dugerior in Settings → Community plugins. Run “Open memory map”.');
+  }
   for (const [k, a] of found) try { a.add(); console.log(`✓ ${k}`); } catch (e) { process.exitCode = 1; console.log(`✗ ${k}: ${e.message}`); }
   console.log(`✓ ${run(['durum'], '', notes)}\n\nOpen a new session and say: "Get to know me and remember it."\nOther MCP clients: ${nodePath()} ${CLI} mcp\nUndo this setup:   ${nodePath()} ${CLI} remove`);
 }
@@ -297,9 +351,9 @@ const SHORT = { status: 'memory_status', search: 'memory_search', read: 'memory_
   scale: 'memory_scale', history: 'memory_history', write: 'memory_write', replace: 'memory_replace', append: 'memory_append', delete: 'memory_delete', undo: 'memory_undo' };
 const HELP = `${TITLE} ${VERSION}: infers conclusions, contradictions and gaps from your agents' notes
 
-  setup [--notes FOLDER] [--yes]   connect the agents on this computer
+  setup [--notes FOLDER] [--obsidian VAULT] [--yes]   connect the agents on this computer
   demo                             try it on made-up notes, changes nothing
-  remove                           disconnect everything, keep the notes
+  remove                           disconnect agents, keep notes and vault plugins
 
   status | search WORDS | read NOTE [all] | neighbors NOTE | compare NOTE | discover | gaps | suggest
   write NOTE < text | append NOTE < text | replace NOTE OLD NEW | delete NOTE | undo [N] | history
