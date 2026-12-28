@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: BSD-3-Clause
+--- a/src/crypto/sha1-pbkdf2.c
++++ b/src/crypto/sha1-pbkdf2.c
+@@ -43,6 +43,10 @@
+ 	os_memcpy(digest, tmp, SHA1_MAC_LEN);
+ 
+ 	for (i = 1; i < iterations; i++) {
++#ifdef __KERNEL__
++		if (!(i & 63) && cedar_pmk_yield())
++			return -1;
++#endif
+ 		if (hmac_sha1((u8 *) passphrase, passphrase_len, tmp,
+ 			      SHA1_MAC_LEN, tmp2))
+ 			return -1;

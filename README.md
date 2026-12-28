@@ -6,9 +6,15 @@ Your agents write down what happened and how it relates to what they already kno
 
 It works with Claude Code, Codex, Cursor, Gemini CLI and Antigravity, on your computer or on an ESP32 with 520 KB of RAM that boots its own Linux from a wall charger.
 
-This repository holds the computer version, which needs no board. The ESP32 version is not here yet.
+The computer version runs without a board. For the hardware version, see [Dugerior for ESP32](esp32/README.md).
 
-## Try it
+## ESP32
+
+The [ESP32 source](esp32/) targets a classic ESP32 with 4 MB of flash and no extra RAM. An earlier build connected to Wi-Fi on a real board. The current image and source-built bootloader have not been tested on hardware. The installer has only been tested with simulated devices.
+
+No prebuilt image is included. See the [build instructions](esp32/README.md) and [installation guide](esp32/INSTALL-WITH-AI.md). Use a spare board with no data you need to keep. Installation overwrites flash.
+
+## Try it on your computer
 
 You need Node.js 18 or newer. The package is not on npm, so run it from a copy of this repository:
 
@@ -66,6 +72,6 @@ Most of the code was written with AI agents, under human direction and testing.
 
 ## License
 
-Apache-2.0, see `LICENSE`. It does not grant the right to use the Dugerior name. The prebuilt engines contain musl libc and may contain parts of the Zig runtime, see `THIRD_PARTY_LICENSES`.
+The computer version uses [Apache-2.0](LICENSE). It does not grant the right to use the Dugerior name. The prebuilt engines contain musl libc and may contain parts of the Zig runtime, see `THIRD_PARTY_LICENSES`.
 
-The Linux kernel changes of the ESP32 version will be GPL-2.0.
+The ESP32 version includes the GPL-2.0 Linux kernel and components under other licenses. See [ESP32 licenses and credits](esp32/LICENSES.md).

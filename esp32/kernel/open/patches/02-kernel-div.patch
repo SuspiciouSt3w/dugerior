@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: MIT
+--- a/components/cedarmac/channel_switch.c
++++ b/components/cedarmac/channel_switch.c
+@@ -1,6 +1,9 @@
+ // SPDX-License-Identifier: MIT
+ #include "channel_switch.h"
+ #include "ie.h"
++#ifdef __KERNEL__
++#include "cedar_div.h"
++#endif
+ 
+ enum {
+     CHANNEL_SWITCH = 37, EXTENDED_SWITCH = 60, OFFSET = 62,
+@@ -33,7 +36,11 @@
+         for (unsigned i = 0; i < 8; ++i) {
+             tsf |= (uint64_t)body[i] << (8 * i);
+         }
++#ifdef __KERNEL__
++        elapsed_us = cedar_mod(tsf, interval_tu * 1024u);
++#else
+         elapsed_us = tsf % interval_us;
++#endif
+     } else {
+         if (n < 2 || body[1] != SWITCH_ACTION || (body[0] != SPECTRUM && body[0] != PUBLIC)) {
+             return false;
+@@ -85,7 +92,11 @@
+         return false;
+     }
+     // Count 1 means the next TBTT. Count 0 permits an immediate move.
+-    int64_t delay = count ? (count * interval_us - elapsed_us + 999) / 1000 : 0;
++    uint64_t rounded = count ? count * interval_us - elapsed_us + 999 : 0;
++    if (rounded >= 30001000u) {
++        return false;
++    }
++    int64_t delay = (uint32_t)rounded / 1000u;
+     if (delay > 30000 || now > INT64_MAX - delay) {
+         return false;
+     }

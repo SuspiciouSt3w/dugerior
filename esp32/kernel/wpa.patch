@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: Apache-2.0 AND BSD-3-Clause
+diff --git a/components/wpa_supplicant/esp_supplicant/src/esp_wpa_main.c b/components/wpa_supplicant/esp_supplicant/src/esp_wpa_main.c
+index 3a7473d..0b38509 100644
+--- a/components/wpa_supplicant/esp_supplicant/src/esp_wpa_main.c
++++ b/components/wpa_supplicant/esp_supplicant/src/esp_wpa_main.c
+@@ -53,10 +53,15 @@ const wifi_osi_funcs_t *wifi_funcs;
+ struct wpa_funcs *wpa_cb;
+ bool g_wpa_config_changed;
+ 
+-void  wpa_install_key(enum wpa_alg alg, u8 *addr, int key_idx, int set_tx,
++/* Dugerior: report the result only and keep the key private. */
++void synap_anahtar_oldu(int grup, int sira, int sonuc);
++int  wpa_install_key(enum wpa_alg alg, u8 *addr, int key_idx, int set_tx,
+                       u8 *seq, size_t seq_len, u8 *key, size_t key_len, enum key_flag key_flag)
+ {
+-    esp_wifi_set_sta_key_internal(alg, addr, key_idx, set_tx, seq, seq_len, key, key_len, key_flag);
++    int r = esp_wifi_set_sta_key_internal(alg, addr, key_idx, set_tx, seq, seq_len, key, key_len, key_flag);
++
++    synap_anahtar_oldu(!!(key_flag & KEY_FLAG_GROUP), key_idx, r);
++    return r;
+ }
+ 
+ int  wpa_get_key(uint8_t *ifx, int *alg, u8 *addr, int *key_idx,
+diff --git a/components/wpa_supplicant/src/rsn_supp/wpa.c b/components/wpa_supplicant/src/rsn_supp/wpa.c
+index 1b9cffa..b2f5778 100644
+--- a/components/wpa_supplicant/src/rsn_supp/wpa.c
++++ b/components/wpa_supplicant/src/rsn_supp/wpa.c
+@@ -1599,7 +1599,8 @@ static void wpa_supplicant_process_3_of_4(struct wpa_sm *sm,
+     }
+ 
+     if (sm->key_install && sm->key_info & WPA_KEY_INFO_INSTALL && sm->use_ext_key_id) {
+-        wpa_supplicant_install_ptk(sm, KEY_FLAG_RX);
++        if (wpa_supplicant_install_ptk(sm, KEY_FLAG_RX))
++            goto failed;
+     }
+     /*after txover, callback will continue run remain task*/
+     if (wpa_supplicant_send_4_of_4(sm, sm->bssid, key, ver, key_info,
+@@ -2944,8 +2945,7 @@ int wpa_sm_set_key(struct install_key *key_sm, enum wpa_alg alg,
+     key_sm->set_tx = set_tx;
+     memcpy(key_sm->key, key, key_len);
+ 
+-    wpa_install_key(alg, addr, key_idx, set_tx, seq, seq_len, key, key_len, key_flag);
+-    return 0;
++    return wpa_install_key(alg, addr, key_idx, set_tx, seq, seq_len, key, key_len, key_flag) ? -1 : 0;
+ }
+ 
+ static int
+diff --git a/components/wpa_supplicant/src/rsn_supp/wpa_i.h b/components/wpa_supplicant/src/rsn_supp/wpa_i.h
+index 49955a6..a3257b0 100644
+--- a/components/wpa_supplicant/src/rsn_supp/wpa_i.h
++++ b/components/wpa_supplicant/src/rsn_supp/wpa_i.h
+@@ -203,7 +203,7 @@ static inline int wpa_sm_mark_authenticated(struct wpa_sm *sm,
+ 
+ void  wpa_config_assoc_ie(u8 proto, u8 *assoc_buf, u32 assoc_wpa_ie_len);
+ 
+-void  wpa_install_key(enum wpa_alg alg, u8 *addr, int key_idx, int set_tx,
++int  wpa_install_key(enum wpa_alg alg, u8 *addr, int key_idx, int set_tx,
+                       u8 *seq, size_t seq_len, u8 *key, size_t key_len, enum key_flag key_flag);
+ 
+ int  wpa_get_key(uint8_t *ifx, int *alg, u8 *addr, int *key_idx,

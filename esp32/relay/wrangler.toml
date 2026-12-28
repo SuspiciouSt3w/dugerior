@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+name = "dugerior-relay"
+main = "aktarma.js"
+compatibility_date = "2026-08-01"
+# Set KIMLIKLER as a secret with npx wrangler secret put KIMLIKLER
+
+[[durable_objects.bindings]]
+name = "KART"
+class_name = "Kart"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Kart"]

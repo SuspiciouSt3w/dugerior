@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: MIT
+--- a/components/cedarmac/rx_dma.h
++++ b/components/cedarmac/rx_dma.h
+@@ -16,11 +16,17 @@
+ #else
+     RX_POOL = 10,
+ #endif
+-    RX_PREFIX = 24, RX_MAX_PPDU = RX_PREFIX + 8192,
++    RX_PREFIX = 24,
++#ifdef CEDAR_LEGACY_RX
++    /* No HT or aggregation. Drop oversized completions in rx_collect. */
++    RX_BUFFER_SIZE = 1664, RX_MAX_PPDU = RX_BUFFER_SIZE,
++#else
++    RX_MAX_PPDU = RX_PREFIX + 8192,
+ #ifdef CONFIG_CEDARMAC_WDS
+     RX_BUFFER_SIZE = RX_PREFIX + 2 * 1560,
+ #else
+     RX_BUFFER_SIZE = 3136,
++#endif
+ #endif
+ };
+ 
