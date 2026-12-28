@@ -37,6 +37,16 @@ The [Colab experiment](colab/contradiction.ipynb) shows why two observations abo
 
 ## Connect your agents
 
+Dugerior can serve as a shared, persistent memory core across AI sessions. For example, Claude Code can record a failed experiment and its conditions. In a later session, Codex can retrieve the evidence, check what contradicts it and suggest what to test next. Both agents must point to the same memory folder.
+
+For tools such as Claude Duet or GPT Dot, check whether your client can run a local Model Context Protocol (MCP) server over stdio. If it can, configure it to run `node /absolute/path/to/dugerior/cli.js mcp`. These two clients have not been tested directly. Only connect trusted clients, since the server also exposes tools that can edit and delete notes.
+
+Try this prompt in a connected agent:
+
+> Search memory for our last experiment. Compare the two most relevant notes, show the chain of evidence behind any contradiction, and propose one test that could resolve it. Ask before saving anything.
+
+For automatic setup in supported clients, run
+
 ```sh
 node cli.js setup
 ```
