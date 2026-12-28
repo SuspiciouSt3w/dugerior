@@ -6,7 +6,7 @@ Your agents write down what happened and how it relates to what they already kno
 
 It works with Claude Code, Codex, Cursor, Gemini CLI and Antigravity, on your computer or on an ESP32 with 520 KB of RAM that boots its own Linux from a wall charger.
 
-The computer version runs without a board. For the hardware version, see [Dugerior for ESP32](esp32/README.md).
+The computer version runs without a board. [Try the demo](#try-it-on-your-computer), [open the map in Obsidian](#use-dugerior-in-obsidian), or [explore the ESP32 version](esp32/README.md).
 
 ## ESP32
 
@@ -56,6 +56,16 @@ Open **Dugerior: Open system workspace** to see memory changes. To inspect a run
 
 Setup leaves other plugins and their enablement settings alone. A different plugin at the same path stops installation. To uninstall the plugin, use Obsidian's community plugin settings. `node cli.js remove` only removes the computer integration.
 
+### Test a local npm package
+
+From a Git checkout with Node.js and npm installed, run `npm run pack:local`. This builds the archive in `dist/` and tests it offline in a temporary home. From the repository root, use the local archive directly.
+
+```sh
+npx --offline --yes --package ./dist/dugerior-0.4.0.tgz dugerior setup --obsidian "/path/to/My Vault"
+```
+
+The first confirmation applies to the local package. Dugerior still previews which agents it can connect and asks before changing your settings. The archive contains the desktop engine, examples, licenses and Obsidian plugin. ESP32 firmware and Colab experiments stay in the Git repository.
+
 ## Experiment in Google Colab
 
 Colab is not a second AI here. It is the place for experiments, so that an idea does not stay a theory: your own agent thinks of an experiment, Colab simulates it and only gives back the result. Your agent then judges the result and writes the lesson into the memory, together with the condition under which it holds. Colab does not write to your memory.
@@ -76,7 +86,7 @@ Colab is not a second AI here. It is the place for experiments, so that an idea 
 - Search is by words, not by meaning.
 - Discovery is only as good as the relations written in the notes. A gap percentage is a ranking score, not a probability.
 - Automatic loading at session start works in Claude Code only. Other agents get the tools and the rules, and decide themselves.
-- Windows only through WSL. Engines for macOS and Linux, Intel/AMD and ARM, are included; so far only Linux on Intel/AMD has been tested.
+- Windows only through WSL. Engines for macOS and Linux, Intel/AMD and ARM, are included; the desktop engine has been tested on Linux x64 and macOS ARM64. The Obsidian integration has been tested with a simulated vault on macOS, and still needs an in-app test.
 - Notes are plain text. Do not store passwords in them.
 
 ## Related work

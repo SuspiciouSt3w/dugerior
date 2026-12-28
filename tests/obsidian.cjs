@@ -26,6 +26,10 @@ async function verify() {
   fs.mkdirSync(config, { recursive: true });
   const enabled = path.join(config, 'community-plugins.json');
   fs.writeFileSync(enabled, '["other"]');
+  const overlap = spawnSync(process.execPath, [path.join(base, 'cli.js'), 'setup', '--yes',
+    '--notes', path.resolve('.dugerior/app/my-notes')], { encoding: 'utf8' });
+  assert.match(overlap.stderr, /outside the Dugerior installation folder/);
+  assert.equal(fs.existsSync('.dugerior'), false);
   const first = setup();
   assert.equal(first.status, 0, first.stderr);
   const dir = path.join(config, 'plugins', 'dugerior');

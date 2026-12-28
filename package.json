@@ -1,17 +1,26 @@
 {
   "name": "dugerior",
   "displayName": "Dugerior",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "An experiential logic core for your AI agents: it infers conclusions, contradictions and gaps from what they lived through, in plain .md files you can read.",
   "license": "Apache-2.0",
   "private": true,
-  "bin": "cli.js",
+  "bin": {
+    "dugerior": "cli.js"
+  },
   "files": [
     "cli.js",
-    "engine",
-    "examples",
-    "obsidian",
-    "src",
+    "engine/darwin-arm64",
+    "engine/darwin-x64",
+    "engine/linux-arm64",
+    "engine/linux-x64",
+    "examples/*.md",
+    "obsidian/main.js",
+    "obsidian/manifest.json",
+    "obsidian/styles.css",
+    "obsidian/README.md",
+    "obsidian/THIRD_PARTY_LICENSES",
+    "src/memory.c",
     "NOTICE",
     "THIRD_PARTY_LICENSES"
   ],
@@ -25,5 +34,13 @@
   "cpu": [
     "x64",
     "arm64"
-  ]
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SuspiciouSt3w/dugerior.git"
+  },
+  "scripts": {
+    "test": "node tests/obsidian.cjs && node tests/package.cjs",
+    "pack:local": "node tests/package.cjs --keep"
+  }
 }

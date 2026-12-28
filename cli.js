@@ -288,11 +288,24 @@ function planPlugin(argv) {
   }};
 }
 
+// Resolve existing parents too, so a symlink cannot hide an overlapping folder.
+function outsideApp(folder) {
+  function resolved(dir) {
+    if (fs.existsSync(dir)) return fs.realpathSync(dir);
+    return path.join(resolved(path.dirname(dir)), path.basename(dir));
+  }
+  const root = resolved(APP), target = resolved(path.resolve(folder));
+  if (target === root || target.startsWith(root + path.sep))
+    throw new Fail('Keep notes and vaults outside the Dugerior installation folder.');
+}
+
 async function setup(argv) {
   const plugin = planPlugin(argv);
   const yes = argv.includes('--yes') || argv.includes('-y'), n = argv.indexOf('--notes');
   if (n >= 0 && (!argv[n + 1] || argv[n + 1].startsWith('-'))) throw new Fail('--notes needs a folder');
   const notes = path.resolve(n >= 0 ? argv[n + 1] : notesDir());
+  outsideApp(notes);
+  if (plugin) outsideApp(plugin.target);
   run(['skala']); // the engine must work here before anything is changed
   const found = Object.entries(AGENTS).filter(([, a]) => a.seen());
   console.log(`${TITLE} ${VERSION}\n\nNotes:   ${notes}${fs.existsSync(notes) ? ' (existing folder, your files stay as they are)' : ''}\nProgram: ${path.dirname(CLI)}`);
@@ -324,6 +337,8 @@ async function setup(argv) {
 
 function remove() {
   const notes = notesDir();
+  outsideApp(notes);
+  if (config().notes) outsideApp(config().notes);
   for (const [k, a] of Object.entries(AGENTS)) try { a.remove(); } catch (e) { process.exitCode = 1; console.log(`✗ ${k}: ${e.message}`); }
   fs.rmSync(APP, { recursive: true, force: true });
   console.log(`Removed. Your notes are untouched: ${notes}`);

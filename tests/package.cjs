@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: Apache-2.0
+// Build a registry-ready archive in isolation. Never contact npm or publish.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const { execFileSync } = require('node:child_process');
+const { createHash } = require('node:crypto');
+const root = path.resolve(__dirname, '..');
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'dugerior-pack-'));
+const stage = path.join(temp, 'package');
+const meta = require('../package.json');
+const env = {
+  HOME: temp, TMPDIR: temp, PATH: path.join(temp, 'bin') + ':/usr/bin:/bin',
+  npm_config_offline: 'true', npm_config_cache: path.join(temp, 'cache'),
+  npm_config_ignore_scripts: 'true', npm_config_audit: 'false', npm_config_fund: 'false'
+};
+function run(command, args, cwd = temp) {
+  return execFileSync(command, args, { cwd, env, encoding: 'utf8', timeout: 60000 });
+}
+try {
+  fs.mkdirSync(stage);
+  fs.mkdirSync(path.join(temp, 'bin'));
+  for (const name of ['node', 'npm', 'npx']) {
+    const exe = name === 'node' ? process.execPath : execFileSync('which', [name], { encoding: 'utf8' }).trim();
+    fs.symlinkSync(fs.realpathSync(exe), path.join(temp, 'bin', name));
+  }
+  const examples = ['fast-menu', 'me', 'new-year-plan', 'no-shortcuts', 'old-oven', 'patience-pays', 'sourdough', 'weekend-market'];
+  const names = ['LICENSE', 'README.md', ...meta.files.filter(p => !p.includes('*')), ...examples.map(n => 'examples/' + n + '.md')];
+  for (const name of names) {
+    const from = path.join(root, name), to = path.join(stage, name);
+    assert.equal(fs.realpathSync(from), from);
+    assert.ok(fs.lstatSync(from).isFile());
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    fs.copyFileSync(from, to);
+  }
+  const { private: locked, scripts, ...release } = meta;
+  assert.equal(locked, true);
+  fs.writeFileSync(path.join(stage, 'package.json'), JSON.stringify(release, null, 2) + '\n');
+  const [pack] = JSON.parse(run('npm', ['pack', '--json', '--pack-destination', temp], stage));
+  assert.deepEqual(pack.files.map(f => f.path).sort(), [...names, 'package.json'].sort());
+  const archive = path.join(temp, pack.filename);
+  const runPackage = (...args) => run('npx', ['--offline', '--yes', '--package', archive, 'dugerior', ...args]);
+  assert.match(runPackage('demo'), /contradiction: fast-menu ≠ patience-pays/);
+  const vault = path.join(temp, 'Test vault');
+  fs.mkdirSync(path.join(vault, '.obsidian'), { recursive: true });
+  fs.mkdirSync(path.join(temp, '.codex'));
+  runPackage('setup', '--yes', '--obsidian', vault);
+  const installed = path.join(temp, '.dugerior', 'app', 'cli.js');
+  assert.ok(fs.readFileSync(path.join(temp, '.codex', 'config.toml'), 'utf8').includes(installed));
+  const plugin = path.join(vault, '.obsidian', 'plugins', meta.name);
+  for (const file of ['manifest.json', 'styles.css', 'main.js', 'THIRD_PARTY_LICENSES']) {
+    assert.deepEqual(fs.readFileSync(path.join(plugin, file)), fs.readFileSync(path.join(stage, 'obsidian', file)));
+  }
+  assert.ok(run('node', [installed, 'status']).trim());
+  runPackage('remove');
+  assert.ok(!fs.existsSync(installed) && fs.existsSync(plugin));
+  const hash = createHash('sha256').update(fs.readFileSync(archive)).digest('hex');
+  console.log('Offline npx demo, setup, Obsidian, Codex, status and removal passed.', pack.files.length, 'files.');
+  if (process.argv.includes('--keep')) {
+    const out = path.join(root, 'dist');
+    fs.mkdirSync(out, { recursive: true });
+    fs.copyFileSync(archive, path.join(out, pack.filename));
+    fs.writeFileSync(path.join(out, 'SHA256SUMS'), hash + '  ' + pack.filename + '\n');
+    console.log('Verified', pack.filename, hash);
+  }
+} finally {
+  fs.rmSync(temp, { recursive: true, force: true });
+}
