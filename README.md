@@ -86,7 +86,7 @@ Colab is not a second AI here. It is the place for experiments, so that an idea 
 - Search is by words, not by meaning.
 - Discovery is only as good as the relations written in the notes. A gap percentage is a ranking score, not a probability.
 - Automatic loading at session start works in Claude Code only. Other agents get the tools and the rules, and decide themselves.
-- Windows only through WSL. Engines for macOS and Linux, Intel/AMD and ARM, are included; the desktop engine has been tested on Linux x64 and macOS ARM64. The Obsidian integration has been tested with a simulated vault on macOS, and still needs an in-app test.
+- Windows only through WSL. Engines for macOS and Linux, Intel/AMD and ARM, are included; the desktop engine has been tested on Linux x64 and macOS ARM64. In Obsidian 1.16.2 on macOS, a test vault displayed the map, linked experiences and findings from the desktop engine through a test bridge. Linux metrics and Lua files were simulated. Automatic desktop detection and a physical ESP32 still need in-app verification.
 - Notes are plain text. Do not store passwords in them.
 
 ## Related work
