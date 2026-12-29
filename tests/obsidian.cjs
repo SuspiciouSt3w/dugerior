@@ -48,7 +48,7 @@ async function verify() {
     assert.equal(Number(val), 1, 'nodes must stay 100% opaque (no fill-opacity < 1)');
   }
   assert.doesNotMatch(css, /\.nokta\.(?:unscored|partial)\b/);
-  assert.match(css, /\.dugerior-axis-key\s*\{[^}]*font-family:\s*var\(--font-monospace\)/);
+  assert.match(css, /\.dugerior-alan \.uc\s*\{[^}]*font-family:\s*var\(--font-monospace\)/);
   const modulePath = path.join(dir, 'main.js');
   const registered = new Map();
   const stub = { addIcon: (id, svg) => registered.set(id,svg), Plugin: class {}, ItemView: class {}, PluginSettingTab: class {}, Platform: { isDesktopApp: true }, MarkdownRenderer: { async render() {} } };

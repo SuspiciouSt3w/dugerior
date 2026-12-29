@@ -6,7 +6,7 @@
 .dugerior-alan svg { width: 100%; height: 100%; display: block; pointer-events: none; }
 .dugerior-alan .izgara { stroke: var(--cizgi); stroke-opacity: .05; fill: none; }
 .dugerior-alan .eksen { stroke: var(--cizgi); stroke-opacity: .16; fill: none; }
-.dugerior-alan .uc { fill: var(--text-muted); font-size: 11.5px; paint-order: stroke; stroke: var(--zemin); stroke-width: 5px; stroke-linejoin: round; }
+.dugerior-alan .uc { font-family: var(--font-monospace); font-size: 11px; fill: var(--text-muted); paint-order: stroke; stroke: var(--zemin); stroke-width: 5px; stroke-linejoin: round; }
 .dugerior-alan .bag { stroke: color-mix(in srgb, var(--text-muted) 45%, var(--text-faint)); transition: stroke .18s; }
 .dugerior-alan .bag.uzak { stroke: color-mix(in srgb, var(--text-faint) 35%, var(--zemin)); }
 .dugerior-alan .bag.zit { stroke: var(--text-error); }
@@ -39,7 +39,6 @@
 .dugerior-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(9em, 1fr)); gap: .8em; margin: 1em 0; font-family: var(--font-monospace); }
 .dugerior-metrics small { font-family: var(--font-interface); color: var(--text-muted); }
 .dugerior-system progress { accent-color: var(--interactive-accent); width: 100%; height: 6px; }
-.dugerior-axis-key { position:absolute; bottom:12px; right:16px; font-family:var(--font-monospace); font-size:11px; line-height:1.5; letter-spacing:0.02em; text-align:right; white-space:pre; color:var(--text-muted); pointer-events:none; }
 .dg-play.view-content { display:flex; flex-direction:column; padding:0; background:#12161b; color:#c8d2dd; }
 .dg-stage { position:relative; flex:1; min-height:0; overflow:hidden; user-select:none; -webkit-user-select:none; }
 .dg-stage canvas { inset:0; width:100%; height:100%; position:absolute; cursor:grab; touch-action:none; }

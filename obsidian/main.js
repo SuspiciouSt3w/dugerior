@@ -6971,8 +6971,16 @@ function haritaCiz(alan, veri, notAc, info) {
   svg.append(izgara, eksen, gBag, gNokta, gEtiket);
   alan.append(svg);
   const hasSpeed = notlar.some(n => sayiMi(n.puan.hiz)), hasSuccess = notlar.some(n => sayiMi(n.puan.basari));
-  if (hasSpeed || hasSuccess) alan.createDiv({ cls: "dugerior-axis-key",
-    text: [hasSuccess && "← −Success   +Success →", hasSpeed && "↑ +Speed   ↓ −Speed"].filter(Boolean).join("\n") });
+  const uc = (text, anchor) => {
+    const el = svgEl("text", { class: "uc", "text-anchor": anchor });
+    el.textContent = text;
+    svg.append(el);
+    return el;
+  };
+  const ucSol = hasSuccess ? uc("← −Success", "start") : null;
+  const ucSag = hasSuccess ? uc("+Success →", "end") : null;
+  const ucUst = hasSpeed ? uc("↑ +Speed", "middle") : null;
+  const ucAlt = hasSpeed ? uc("↓ −Speed", "middle") : null;
   const notYollari = notlar.map(() => []), daireler = [], etiketler = [];
   for (const c of cizgiler) {
     c.el = svgEl("line", { class: c.tur === "≠" ? "bag zit" : c.tur === "≈" ? "bag partial" :
@@ -7087,6 +7095,11 @@ function haritaCiz(alan, veri, notAc, info) {
     for (let i = Math.ceil(-ty / p); i * p + ty <= H; i++) if (i) yolu += `M0 ${ks(i * p + ty)}H${W}`;
     izgara.setAttribute("d", yolu);
     eksen.setAttribute("d", `M${ks(ox)} 0V${H}M0 ${ks(oy)}H${W}`);
+    const ay = sik(oy - 8, 22, H - 14), ax = sik(ox, 44, W - 44);
+    if (ucSol) { ucSol.setAttribute("x", 12); ucSol.setAttribute("y", ay.toFixed(1)); }
+    if (ucSag) { ucSag.setAttribute("x", W - 12); ucSag.setAttribute("y", ay.toFixed(1)); }
+    if (ucUst) { ucUst.setAttribute("x", ax.toFixed(1)); ucUst.setAttribute("y", 20); }
+    if (ucAlt) { ucAlt.setAttribute("x", ax.toFixed(1)); ucAlt.setAttribute("y", H - 12); }
     for (const c of cizgiler) {
       const p = kirp(ex(c.a), ey(c.a), ex(c.b), ey(c.b), W, H);
       c.el.style.display = p ? "" : "none";
