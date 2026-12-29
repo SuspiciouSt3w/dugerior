@@ -51,7 +51,7 @@ async function verify() {
   assert.match(css, /\.dugerior-axis-key\s*\{[^}]*font-family:\s*var\(--font-monospace\)/);
   const modulePath = path.join(dir, 'main.js');
   const registered = new Map();
-  const stub = { addIcon: (id, svg) => registered.set(id,svg), Plugin: class {}, ItemView: class {}, PluginSettingTab: class {}, Platform: { isDesktopApp: true } };
+  const stub = { addIcon: (id, svg) => registered.set(id,svg), Plugin: class {}, ItemView: class {}, PluginSettingTab: class {}, Platform: { isDesktopApp: true }, MarkdownRenderer: { async render() {} } };
   const mod = {};
   new Function('require', 'module', fs.readFileSync(modulePath, 'utf8'))(id => id === 'obsidian' ? stub : require(id), mod);
   const plugin = new mod.exports();
@@ -273,6 +273,28 @@ async function verify() {
   assert.deepEqual(visible('claims','partial'), []);
   assert.equal(visible('all','all').length, 8);
   source.not = original;
+  // NotSekmesi renders Run in Playground for rerun cards without auto-running on open
+  const noteButtons = [];
+  const notePane = {
+    empty() { noteButtons.length = 0; }, addEventListener() {},
+    createDiv() { return notePane; }, createSpan() {},
+    createEl(tag, opts) { const el = { text: opts?.text }; if (tag === 'button') noteButtons.push(el); return el; }
+  };
+  const notView = views.get('dugerior-not')({});
+  notView.app = plugin.app;
+  notView.ad = 'fast-menu';
+  notView.contentEl = notePane;
+  const noteRan = [];
+  const prevAc2 = plugin.ac;
+  plugin.ac = async tur => { assert.equal(tur, 'dugerior-play'); };
+  plugin.app.workspace.getLeavesOfType = () => [{ view: { runJob(code) { noteRan.push(code); } } }];
+  await notView.yenile();
+  assert.deepEqual(noteRan, [], 'opening a note must never auto-run its rerun command');
+  const noteRerunBtn = noteButtons.find(b => b.text === 'Run in Playground');
+  assert.ok(noteRerunBtn, 'NotSekmesi must render Run in Playground when note card has rerun');
+  await noteRerunBtn.onclick();
+  assert.deepEqual(noteRan, ['return braking(4, 2, 1024)']);
+  plugin.ac = prevAc2;
   await assert.rejects(source.sor('sistem', 'yeniden'));
   await assert.rejects(source.sor('betik'));
   for (const response of ['total 400 KB, free 90 KB, processes 5, uptime 123 s', 'toplam 400 KB, bos 90 KB, surec 5, acik kalma 123']) {

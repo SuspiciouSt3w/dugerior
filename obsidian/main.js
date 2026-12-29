@@ -7697,7 +7697,7 @@ class PlaygroundView extends Sekme {
         const exp = typeof result.experiment === "string" && /^[a-z0-9_-]+$/i.test(result.experiment) ? result.experiment : "braking";
         const file = exp + "-" + Date.now() + ".md";
         input.value="";
-        this.app.vault.create(file, result.markdown).then(() => log.setText("Saved in this vault · "+file), e=>log.setText(e.message));
+        this.app.vault.create(file, result.markdown).then(() => { log.setText("Saved in this vault · "+file); refreshLinks(exp); }, e=>log.setText(e.message));
         return;
       }
       if (!PC) return log.setText("Local simulation requires desktop.");
@@ -7822,6 +7822,20 @@ var NotSekmesi = class extends Sekme {
       return async (kutu) => {
         const ic = kutu.createDiv({ cls: "markdown-rendered markdown-preview-view dugerior-metin" });
         ic.createEl("button", { text: "Note info · Ctrl I" }).onclick = () => this.eklenti.info(ad);
+        if (PC && this.eklenti.kaynak.ayar.kaynak === "klasor") {
+          const home = path.join(os.homedir(), ".dugerior");
+          const reader = path.join(home, "app", "card.js");
+          if (fs.existsSync(reader)) {
+            const { notes } = JSON.parse(fs.readFileSync(path.join(home, "config.json"), "utf8"));
+            const card = require(reader).readCard(notes, ad);
+            if (typeof card?.rerun === "string" && card.rerun.trim()) {
+              ic.createEl("button", { text: "Run in Playground" }).onclick = async () => {
+                await this.eklenti.ac(TUR.play);
+                (this.app || this.eklenti.app).workspace.getLeavesOfType?.(TUR.play)?.[0]?.view?.runJob?.(card.rerun);
+              };
+            }
+          }
+        }
         ic.addEventListener("keydown", e => { if (infoKey(e)) this.eklenti.info(ad); });
         const guvenli = metin.replace(/^([ \t>*+-]*(?:\d+[.)][ \t]+)?)(`{3,}|~{3,})[^\n`]*$/gm, "$1$2");
         await MarkdownRenderer.render(this.app, guvenli, ic, "", this);

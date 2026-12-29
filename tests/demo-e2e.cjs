@@ -84,8 +84,13 @@ try {
     const [recInfoText] = mcp([['memory_info', { note: rec.note }]]);
     assert.ok(!recInfoText.includes('First half is low friction'));
     const recInfo = JSON.parse(recInfoText);
+    assert.ok(recInfo.card.condition && recInfo.card.condition.includes('v=4 m/s'));
+    assert.ok(recInfo.card.result && recInfo.card.result.includes('low 208/512'));
     assert.equal(recInfo.card.speed_m_s, 4);
+    assert.equal(recInfo.card.limit_m, 2);
+    assert.equal(recInfo.card.samples_per_group, 512);
     assert.equal(recInfo.card.low_friction_pass, 208);
+    assert.equal(recInfo.card.high_friction_pass, 512);
     assert.equal(recInfo.card.rerun, 'return braking(4, 2, 1024)');
     assert.ok(recInfo.links.some(([d, mark, target]) => d === 'out' && mark === '≠' && target === 'fast-menu'));
   } else {

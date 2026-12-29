@@ -61,8 +61,9 @@ assert len(trajs) == 16 and all(len(curve) == 24 for curve in trajs)
 assert all(curve[0] == [0.0, 0.0] and curve[-1][1] == 0.0 and curve[-1][0] > 0 for curve in trajs)
 assert len(json.dumps(proj_data)) < 65536
 assert "[[projectile-model]]" in proj_note
+assert "condition = " in proj_note and "result = " in proj_note
 assert 'rerun = "return projectile(20, 45, 1024)",' in proj_note
-assert len(proj_note) < 512
+assert len(proj_note) < 640
 
 small_proj, _ = experiment("return projectile(15, 30, 4)", plot=True)
 assert len(small_proj["trajectories"]) == 4
@@ -95,7 +96,8 @@ for cell in book["cells"][2:5]:
 assert scope["job"] == (here / "job.lua").read_text().strip()
 assert scope["note"] == experiment(scope["job"], export=True)[1]
 print("Portable notebook cells passed")
-assert "low_friction_pass = 208," in scope["note"] and len(scope["note"]) < 512
+assert "low_friction_pass = 208," in scope["note"] and len(scope["note"]) < 640
+assert "condition = " in scope["note"] and "result = " in scope["note"]
 assert 'rerun = "return braking(4, 2, 1024)",' in scope["note"]
 assert "csv" not in scope["note"]
 

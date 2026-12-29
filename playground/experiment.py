@@ -62,17 +62,24 @@ def _plot_braking(data, state):
 
 def _export_braking(lua, torch, device, data):
     # Only trusted Lua serializes the numeric snapshot. Never load Markdown as code.
-    rerun = f"return braking({_fmt_num(data['speed_m_s'])}, {_fmt_num(data['limit_m'])}, {data['samples_per_group'] * 2})"
-    fields = lua.eval("""function(v, limit, n, low, high, rerun)
+    trials = data["samples_per_group"] * 2
+    condition = f"v={_fmt_num(data['speed_m_s'])} m/s, limit={_fmt_num(data['limit_m'])} m, mu=0.2..0.9, n={trials}, {device}"
+    result = f"low {data['low_friction_pass']}/{data['samples_per_group']}, high {data['high_friction_pass']}/{data['samples_per_group']} pass"
+    rerun = f"return braking({_fmt_num(data['speed_m_s'])}, {_fmt_num(data['limit_m'])}, {trials})"
+    fields = lua.eval("""function(cond, res, v, limit, n, low, high, rerun)
       return string.format([[
+  condition = %q,
+  result = %q,
   speed_m_s = %.4f,
   limit_m = %.4f,
   samples_per_group = %d,
   low_friction_pass = %d,
   high_friction_pass = %d,
   rerun = %q,
-]], v, limit, n, low, high, rerun)
+]], cond, res, v, limit, n, low, high, rerun)
     end""")(
+        condition,
+        result,
         data["speed_m_s"],
         data["limit_m"],
         data["samples_per_group"],
@@ -161,9 +168,13 @@ def _plot_projectile(data, state):
 
 def _export_projectile(lua, torch, device, data):
     # Only trusted Lua serializes the numeric snapshot. Never load Markdown as code.
+    condition = f"v={_fmt_num(data['speed_m_s'])} m/s, angle={_fmt_num(data['angle_deg'])} deg, drag=0..0.08, n={data['samples']}, {device}"
+    result = f"range {_fmt_num(data['min_range_m'])}..{_fmt_num(data['max_range_m'])} m, peak {_fmt_num(data['max_height_m'])} m"
     rerun = f"return projectile({_fmt_num(data['speed_m_s'])}, {_fmt_num(data['angle_deg'])}, {data['samples']})"
-    fields = lua.eval("""function(v, angle, n, rmin, rmax, hmax, rerun)
+    fields = lua.eval("""function(cond, res, v, angle, n, rmin, rmax, hmax, rerun)
       return string.format([[
+  condition = %q,
+  result = %q,
   speed_m_s = %.4f,
   angle_deg = %.4f,
   samples = %d,
@@ -171,8 +182,10 @@ def _export_projectile(lua, torch, device, data):
   max_range_m = %.4f,
   max_height_m = %.4f,
   rerun = %q,
-]], v, angle, n, rmin, rmax, hmax, rerun)
+]], cond, res, v, angle, n, rmin, rmax, hmax, rerun)
     end""")(
+        condition,
+        result,
         data["speed_m_s"],
         data["angle_deg"],
         data["samples"],
