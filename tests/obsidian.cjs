@@ -51,14 +51,17 @@ async function verify() {
   assert.match(css, /\.dugerior-alan \.uc\s*\{[^}]*font-family:\s*var\(--font-monospace\)/);
   const modulePath = path.join(dir, 'main.js');
   const registered = new Map();
-  const stub = { addIcon: (id, svg) => registered.set(id,svg), Plugin: class {}, ItemView: class {}, PluginSettingTab: class {}, Platform: { isDesktopApp: true }, MarkdownRenderer: { async render() {} } };
+  const commands = new Map();
+  const stub = { Modal: class {}, addIcon: (id, svg) => registered.set(id,svg), Plugin: class {}, ItemView: class {}, PluginSettingTab: class {}, Platform: { isDesktopApp: true }, MarkdownRenderer: { async render() {} } };
   const mod = {};
   new Function('require', 'module', fs.readFileSync(modulePath, 'utf8'))(id => id === 'obsidian' ? stub : require(id), mod);
   const plugin = new mod.exports();
   const views = new Map(), icons = [];
   Object.assign(plugin, { app: { loadLocalStorage() {}, workspace: { on() {} } }, manifest: { name: 'Dugerior' },
-    loadData: async () => ({}), registerView: (k,v) => views.set(k,v), addRibbonIcon(icon) { icons.push(icon); }, addCommand() {}, addSettingTab() {}, registerEvent() {} });
+    loadData: async () => ({}), registerView: (k,v) => views.set(k,v), addRibbonIcon(icon) { icons.push(icon); }, addCommand(c) { commands.set(c.id, c.name); }, addSettingTab() {}, registerEvent() {} });
   await plugin.onload();
+  assert.equal(commands.get("publish-memory"), "Publish Memory");
+  assert.equal(commands.get("import-memory"), "Import Memory");
   assert.equal(plugin.ayar.sshHost, '');
   assert.equal(plugin.ayar.sshPython, '');
   assert.deepEqual(icons, ['dugerior-planaria','box']);

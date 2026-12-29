@@ -518,7 +518,7 @@ const AGENTS = {
 const ask = q => new Promise(r => { const i = readline.createInterface({ input: process.stdin, output: process.stdout }); i.question(q, a => { i.close(); r(a); }); });
 
 // A vault is explicitly selected. Never edit Obsidian's trust or enablement settings.
-const pluginFiles = ['main.js', 'manifest.json', 'styles.css', 'THIRD_PARTY_LICENSES'];
+const pluginFiles = ['main.js', 'manifest.json', 'styles.css', 'THIRD_PARTY_LICENSES', 'memory_pack.py'];
 function planPlugin(argv) {
   const index = argv.indexOf('--obsidian');
   if (index < 0) return null;

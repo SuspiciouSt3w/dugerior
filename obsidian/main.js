@@ -6521,6 +6521,403 @@ function parseBoardCard(prefix) {
   if (card.summary) return card;
 }
 
+function registerBoardPacks(plugin) {
+  const { Modal } = require("obsidian");
+
+  function resolveEnv() {
+    if (!PC) throw new Error("Memory packs are only supported on desktop.");
+    const cfg = plugin.ayar || {};
+    if (cfg.kaynak !== "kopru") throw new Error("Memory packs require the local bridge source in Dugerior settings.");
+    const bridge = yol(cfg.kopru || "");
+    if (!bridge || !path.isAbsolute(bridge)) throw new Error("Set an absolute bridge path in Dugerior settings.");
+    if (!fs.existsSync(bridge)) throw new Error(`Bridge file missing: ${bridge}`);
+    const adapter = plugin.app && plugin.app.vault && plugin.app.vault.adapter;
+    const basePath = adapter && typeof adapter.getBasePath === "function" ? adapter.getBasePath() : "";
+    if (!basePath || !plugin.manifest || !plugin.manifest.dir) throw new Error("Cannot resolve plugin directory.");
+    const script = path.join(basePath, plugin.manifest.dir, "memory_pack.py");
+    if (!fs.existsSync(script)) throw new Error(`Pack script missing: ${script}`);
+    const python = yol(cfg.python || "") || ["/opt/homebrew/bin/python3", "/usr/local/bin/python3", "/usr/bin/python3"].find((p) => fs.existsSync(p)) || "python3";
+    return { python, script, bridge };
+  }
+
+  function runPack(action, archive, extraArgs = []) {
+    const { python, script, bridge } = resolveEnv();
+    const args = ["-I", "-B", script, bridge, action, archive, ...extraArgs];
+    return new Promise((resolve, reject) => {
+      execFile(python, args, { windowsHide: true, maxBuffer: 10 * 1024 * 1024 }, (err, stdout, stderr) => {
+        const errMsg = (stderr || "").trim();
+        if (err) return reject(new Error(errMsg || err.message || `Pack action ${action} failed.`));
+        const out = (stdout || "").trim();
+        if (!out) return reject(new Error(errMsg || `Empty output from ${action}.`));
+        try {
+          resolve(JSON.parse(out));
+        } catch {
+          reject(new Error(errMsg || `Invalid JSON output from ${action}.`));
+        }
+      });
+    });
+  }
+
+  async function fetchBoardNotes() {
+    if (!plugin.kaynak || plugin.kaynak.noktalar == null) throw new Error("Local bridge source is unavailable.");
+    const src = plugin.kaynak.noktalar;
+    const raw = typeof src === "function" ? await src.call(plugin.kaynak) : await src;
+    const rows = Array.isArray(raw) ? raw : typeof raw === "string" ? satirlar(raw) : [];
+    const seen = new Set();
+    const notes = [];
+    for (const row of rows) {
+      if (!Array.isArray(row) || row.length <= 4) continue;
+      const name = String(row[4] == null ? "" : row[4]).trim().replace(/\.md$/i, "");
+      if (name && !seen.has(name)) {
+        seen.add(name);
+        notes.push(name);
+      }
+    }
+    return notes;
+  }
+
+  class PublishMemoryModal extends Modal {
+    onOpen() {
+      this.closed = false;
+      let busy = false;
+      const checkboxes = [];
+      const { contentEl } = this;
+      contentEl.empty();
+      contentEl.createEl("h2", { text: "Publish Memory" });
+
+      const countEl = contentEl.createEl("div", { text: "Loading notes..." });
+      countEl.style.marginBottom = "8px";
+
+      const listEl = contentEl.createDiv();
+      listEl.style.maxHeight = "240px";
+      listEl.style.overflowY = "auto";
+      listEl.style.border = "1px solid var(--background-modifier-border)";
+      listEl.style.borderRadius = "6px";
+      listEl.style.padding = "8px";
+      listEl.style.marginBottom = "12px";
+
+      const destLabel = contentEl.createEl("label", { text: "Destination archive (.dugerior.zip absolute path)" });
+      destLabel.style.display = "block";
+      destLabel.style.marginBottom = "4px";
+
+      const destInput = contentEl.createEl("input", {
+        type: "text",
+        attr: { placeholder: "/absolute/path/to/memory.dugerior.zip" },
+      });
+      destInput.style.width = "100%";
+      destInput.style.marginBottom = "10px";
+
+      const statusEl = contentEl.createDiv();
+      statusEl.style.minHeight = "1.2em";
+      statusEl.style.marginBottom = "10px";
+
+      const actionsEl = contentEl.createDiv();
+      actionsEl.style.display = "flex";
+      actionsEl.style.justifyContent = "flex-end";
+      actionsEl.style.gap = "8px";
+
+      const cancelBtn = actionsEl.createEl("button", { text: "Cancel" });
+      const publishBtn = actionsEl.createEl("button", { text: "Publish", cls: "mod-cta" });
+      publishBtn.disabled = true;
+
+      const setStatus = (msg, isError) => {
+        statusEl.textContent = msg || "";
+        statusEl.style.color = isError ? "var(--text-error)" : "var(--text-muted)";
+      };
+
+      const updateCount = () => {
+        const selected = checkboxes.filter((c) => c.checked).length;
+        countEl.textContent = `Select notes to publish (${selected} of ${checkboxes.length} selected)`;
+      };
+
+      const setBusy = (next) => {
+        busy = next;
+        destInput.disabled = next;
+        publishBtn.disabled = next || checkboxes.length === 0;
+        for (const cb of checkboxes) cb.disabled = next;
+      };
+
+      cancelBtn.addEventListener("click", () => this.close());
+
+      publishBtn.addEventListener("click", async () => {
+        if (busy) return;
+        const selected = checkboxes.filter((c) => c.checked).map((c) => c.value);
+        if (selected.length === 0) {
+          setStatus("Select at least one note to publish.", true);
+          return;
+        }
+        const dest = yol(destInput.value || "");
+        if (!dest || !path.isAbsolute(dest)) {
+          setStatus("Enter an absolute destination path.", true);
+          return;
+        }
+        if (!dest.endsWith(".dugerior.zip")) {
+          setStatus("Destination path must end with .dugerior.zip.", true);
+          return;
+        }
+        if (fs.existsSync(dest)) {
+          setStatus("Destination file already exists. Overwriting is not allowed.", true);
+          return;
+        }
+        if (!fs.existsSync(path.dirname(dest))) {
+          setStatus("Destination directory does not exist.", true);
+          return;
+        }
+        setBusy(true);
+        setStatus("Publishing memory pack...", false);
+        try {
+          await runPack("board-publish", dest, selected);
+          new Notice(`Published ${selected.length} note(s) to ${dest}`);
+          if (!this.closed) this.close();
+        } catch (err) {
+          const msg = err && err.message ? err.message : String(err);
+          if (!this.closed) setStatus(msg, true);
+          new Notice(`Publish failed: ${msg}`);
+        } finally {
+          if (!this.closed) setBusy(false);
+        }
+      });
+
+      fetchBoardNotes()
+        .then((notes) => {
+          if (this.closed) return;
+          listEl.empty();
+          if (notes.length === 0) {
+            countEl.textContent = "No notes available on the board.";
+            listEl.createEl("div", { text: "No notes found." });
+            publishBtn.disabled = true;
+            return;
+          }
+          for (const name of notes) {
+            const row = listEl.createEl("label");
+            row.style.display = "flex";
+            row.style.alignItems = "center";
+            row.style.gap = "8px";
+            row.style.padding = "3px 0";
+            const cb = row.createEl("input", { type: "checkbox" });
+            cb.checked = false;
+            cb.value = name;
+            cb.addEventListener("change", updateCount);
+            row.createEl("span", { text: name });
+            checkboxes.push(cb);
+          }
+          updateCount();
+          publishBtn.disabled = false;
+        })
+        .catch((err) => {
+          if (this.closed) return;
+          const msg = err && err.message ? err.message : String(err);
+          countEl.textContent = "Failed to load notes.";
+          setStatus(msg, true);
+          publishBtn.disabled = true;
+        });
+    }
+
+    onClose() {
+      this.closed = true;
+      this.contentEl.empty();
+    }
+  }
+
+  class ImportMemoryModal extends Modal {
+    onOpen() {
+      this.closed = false;
+      let busy = false;
+      let preview = null;
+      let reqId = 0;
+
+      const { contentEl } = this;
+      contentEl.empty();
+      contentEl.createEl("h2", { text: "Import Memory" });
+
+      const pathLabel = contentEl.createEl("label", { text: "Archive path (absolute)" });
+      pathLabel.style.display = "block";
+      pathLabel.style.marginBottom = "4px";
+
+      const pathRow = contentEl.createDiv();
+      pathRow.style.display = "flex";
+      pathRow.style.gap = "8px";
+      pathRow.style.marginBottom = "10px";
+
+      const pathInput = pathRow.createEl("input", {
+        type: "text",
+        attr: { placeholder: "/absolute/path/to/memory.dugerior.zip" },
+      });
+      pathInput.style.flex = "1";
+
+      const previewBtn = pathRow.createEl("button", { text: "Preview" });
+
+      const statusEl = contentEl.createDiv();
+      statusEl.style.minHeight = "1.2em";
+      statusEl.style.marginBottom = "10px";
+
+      const previewBox = contentEl.createDiv();
+      previewBox.style.display = "none";
+      previewBox.style.marginBottom = "12px";
+
+      const actionsEl = contentEl.createDiv();
+      actionsEl.style.display = "flex";
+      actionsEl.style.justifyContent = "flex-end";
+      actionsEl.style.gap = "8px";
+
+      const cancelBtn = actionsEl.createEl("button", { text: "Cancel" });
+      const confirmBtn = actionsEl.createEl("button", { text: "Confirm Import", cls: "mod-cta" });
+      confirmBtn.disabled = true;
+
+      const setStatus = (msg, isError) => {
+        statusEl.textContent = msg || "";
+        statusEl.style.color = isError ? "var(--text-error)" : "var(--text-muted)";
+      };
+
+      const invalidate = () => {
+        reqId += 1;
+        preview = null;
+        previewBox.empty();
+        previewBox.style.display = "none";
+        confirmBtn.disabled = true;
+      };
+
+      const setBusy = (next) => {
+        busy = next;
+        pathInput.disabled = next;
+        previewBtn.disabled = next;
+        confirmBtn.disabled = next || !preview;
+      };
+
+      pathInput.addEventListener("input", () => {
+        if (busy) return;
+        invalidate();
+        setStatus("", false);
+      });
+
+      cancelBtn.addEventListener("click", () => this.close());
+
+      previewBtn.addEventListener("click", async () => {
+        if (busy) return;
+        invalidate();
+        const archive = yol(pathInput.value || "");
+        if (!archive || !path.isAbsolute(archive)) {
+          setStatus("Enter an absolute archive path.", true);
+          return;
+        }
+        if (!fs.existsSync(archive) || !fs.statSync(archive).isFile()) {
+          setStatus(`Archive file not found: ${archive}`, true);
+          return;
+        }
+        const myReq = ++reqId;
+        setBusy(true);
+        setStatus("Previewing archive...", false);
+        try {
+          const data = await runPack("board-preview", archive, []);
+          if (this.closed || myReq !== reqId) return;
+          const digest = data && typeof data.digest === "string" ? data.digest.trim() : "";
+          const files = data && Array.isArray(data.files) ? data.files : null;
+          if (!digest || !files) throw new Error("Invalid preview response from memory_pack.py.");
+          preview = { archive, digest, files };
+
+          previewBox.empty();
+          previewBox.style.display = "block";
+          const digestEl = previewBox.createEl("div", { text: `Digest: ${digest}` });
+          digestEl.style.fontFamily = "var(--font-monospace)";
+          digestEl.style.fontSize = "12px";
+          digestEl.style.wordBreak = "break-all";
+          digestEl.style.marginBottom = "8px";
+
+          const listEl = previewBox.createDiv();
+          listEl.style.maxHeight = "220px";
+          listEl.style.overflowY = "auto";
+          listEl.style.border = "1px solid var(--background-modifier-border)";
+          listEl.style.borderRadius = "6px";
+          listEl.style.padding = "8px";
+
+          if (files.length === 0) {
+            listEl.createEl("div", { text: "No files in archive." });
+          } else {
+            for (const f of files) {
+              const item = listEl.createDiv();
+              item.style.padding = "4px 0";
+              item.style.borderBottom = "1px solid var(--background-modifier-border)";
+              item.createEl("div", { text: String(f && f.path ? f.path : "") });
+              const hashEl = item.createEl("div", { text: String(f && f.sha256 ? f.sha256 : "") });
+              hashEl.style.fontFamily = "var(--font-monospace)";
+              hashEl.style.fontSize = "11px";
+              hashEl.style.color = "var(--text-muted)";
+              hashEl.style.wordBreak = "break-all";
+            }
+          }
+          setStatus(`Preview ready: ${files.length} file(s). Click Confirm Import to apply.`, false);
+        } catch (err) {
+          if (this.closed || myReq !== reqId) return;
+          invalidate();
+          const msg = err && err.message ? err.message : String(err);
+          setStatus(msg, true);
+          new Notice(`Preview failed: ${msg}`);
+        } finally {
+          if (!this.closed && myReq === reqId) setBusy(false);
+        }
+      });
+
+      confirmBtn.addEventListener("click", async () => {
+        if (busy || !preview) return;
+        const current = yol(pathInput.value || "");
+        if (current !== preview.archive) {
+          invalidate();
+          setStatus("Archive path changed. Run Preview again before importing.", true);
+          return;
+        }
+        const { archive, digest } = preview;
+        reqId += 1;
+        setBusy(true);
+        setStatus("Importing memory pack...", false);
+        try {
+          await runPack("board-import", archive, [digest]);
+          if (typeof plugin.hepsiniYenile === "function") await plugin.hepsiniYenile();
+          new Notice(`Imported memory pack from ${archive}`);
+          if (!this.closed) this.close();
+        } catch (err) {
+          const msg = err && err.message ? err.message : String(err);
+          invalidate();
+          if (!this.closed) setStatus(msg, true);
+          new Notice(`Import failed: ${msg}`);
+        } finally {
+          if (!this.closed) setBusy(false);
+        }
+      });
+    }
+
+    onClose() {
+      this.closed = true;
+      this.contentEl.empty();
+    }
+  }
+
+  plugin.addCommand({
+    id: "publish-memory",
+    name: "Publish Memory",
+    callback: () => {
+      try {
+        resolveEnv();
+        new PublishMemoryModal(plugin.app).open();
+      } catch (err) {
+        new Notice(err && err.message ? err.message : String(err));
+      }
+    },
+  });
+
+  plugin.addCommand({
+    id: "import-memory",
+    name: "Import Memory",
+    callback: () => {
+      try {
+        resolveEnv();
+        new ImportMemoryModal(plugin.app).open();
+      } catch (err) {
+        new Notice(err && err.message ? err.message : String(err));
+      }
+    },
+  });
+}
+
 var Kaynak = class {
   constructor(ayar, giris) {
     this.ayar = ayar;
@@ -8346,6 +8743,7 @@ module.exports = class Dugerior extends Plugin {
     this.addCommand({ id: "playground", name: "Open Playground", callback: () => this.ac(TUR.play) });
     this.addCommand({ id: "alan", name: "Open system workspace", callback: () => this.ac(TUR.alan) });
     this.addCommand({ id: "yenile", name: "Refresh from source", callback: () => this.hepsiniYenile() });
+    registerBoardPacks(this);
     this.addSettingTab(new Ayarlar(this.app, this));
     this.registerEvent(this.app.workspace.on("active-leaf-change", (l) => {
       if (l?.view instanceof Sekme && l.view.dolu && this.an && Date.now() - this.an > ESKI) this.hepsiniYenile();

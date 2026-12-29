@@ -68,7 +68,7 @@ try {
   assert.equal(JSON.parse(run(process.execPath, [installed, 'review'])).notes, 0);
   assert.ok(fs.readFileSync(path.join(temp, '.codex', 'config.toml'), 'utf8').includes(installed));
   const plugin = path.join(vault, '.obsidian', 'plugins', meta.name);
-  for (const file of ['manifest.json', 'styles.css', 'main.js', 'THIRD_PARTY_LICENSES']) {
+  for (const file of ['manifest.json', 'styles.css', 'main.js', 'THIRD_PARTY_LICENSES', 'memory_pack.py']) {
     assert.deepEqual(fs.readFileSync(path.join(plugin, file)), fs.readFileSync(path.join(stage, 'obsidian', file)));
   }
   assert.ok(run('node', [installed, 'status']).trim());

@@ -20,6 +20,7 @@
     "obsidian/main.js",
     "obsidian/manifest.json",
     "obsidian/styles.css",
+    "obsidian/memory_pack.py",
     "obsidian/README.md",
     "obsidian/THIRD_PARTY_LICENSES",
     "src/memory.c",

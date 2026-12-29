@@ -21,3 +21,13 @@ Unscored notes are hollow. Each measured axis anchors its coordinate. Exact ties
 New braking records score the fraction of trials that met the stopping limit from −10 to +10. Projectile trials have no target yet. Launch speed and braking speed are physical inputs. The speed axis measures time to benefit.
 
 Agents can call `memory_feedback` once for an explicit user reaction. Worked/failed update success, fast/slow update speed. The first signal sets ±5, later signals adjust by ±2 up to ±10. Manual and experimental scores are preserved. Only simple flat Markdown frontmatter is supported.
+
+## Board Memory Packs
+
+Export, preview, and import board memory packs from Obsidian or via `memory_pack.py` (`board-publish`, `board-preview`, `board-import`).
+
+- **No upload:** Archives are created and imported locally only; nothing is uploaded.
+- **Format:** Markdown notes with inert embedded Lua blocks (stored as plain text, never executed during preview or import).
+- **Local bridge only:** Board access runs only through the local bridge path.
+- **Limits:** Maximum 64 notes per pack and 4096 bytes per note.
+- **Exclusive access:** Use exclusive access with no concurrent writes while publishing or importing.
