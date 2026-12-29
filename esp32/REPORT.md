@@ -1,5 +1,16 @@
 # Open Wi-Fi revision, 28 December 2026
 
+## Hardware test
+
+On 28 December 2026, we updated an existing classic ESP32 installation with the open Wi-Fi kernel and root filesystem built from [commit `8dbf53c`](https://github.com/SuspiciouSt3w/dugerior/commit/8dbf53c). Both partitions were verified after flashing. Linux booted, the Dugerior service began listening, and the board obtained an IP address and responded to a Mac over Wi-Fi.
+
+| Partition | Bytes | SHA-256 |
+| --- | ---: | --- |
+| Kernel | 1,449,096 | `22d434a22a6b165cab9d9943b162f89bade4a3120988034b5b1190296c1faae4` |
+| Root filesystem | 454,656 | `eb6c36cbd83af43af2954882edb75b56982531adeef5748546a47088e1249cef` |
+
+The update left the bootloader, network configuration and notes partitions untouched. This test did not cover a fresh installation, the source-built bootloader, long-term stability or the Obsidian plugin connected to a physical board.
+
 ## Evidence
 
 The first open kernel (1,444,712 bytes, SHA256
@@ -25,9 +36,8 @@ The fixed kernel (1,449,032 bytes, SHA256
 joined a WPA2 phone hotspot on two of two reported boots. Association,
 key exchange and address acquisition succeeded on the first attempt in one
 boot. The other needed a second attempt. No drop or panic line appeared
-in five minutes of observation. Longer stability is still being measured.
-These are reported observations of the previous build. This revision has
-had no board or emulator run.
+in five minutes of observation. Longer stability is unknown.
+These two boots refer to the earlier build, separate from the hardware test above.
 
 ## Reading `cedar: pwr stage=phy init=1 rc=1`
 

@@ -2,8 +2,8 @@
 
 ## “Install on my ESP32”
 
-The source-built bootloader and this exact image have NOT run on a board.
-The installer has only been tested with fakes. Explain this before proceeding.
+The [hardware test](REPORT.md#hardware-test) confirmed that Linux booted and Wi-Fi worked after updating the kernel and root filesystem on an existing ESP32 installation.
+The test kept the existing bootloader. The source-built bootloader and a fresh installation remain untested on hardware. The installer has only been tested with simulated devices. Explain this before proceeding.
 
 Use Python 3.10+ in a private, writable folder. On Windows use the Python
 launcher `py -3` in place of `python3`. File permissions on Windows inherit

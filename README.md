@@ -85,7 +85,9 @@ Choose a local bridge or relay in Dugerior settings to read a running board. The
 
 ## ESP32
 
-The [ESP32 source](esp32/README.md) targets a classic ESP32 with 520 KB of RAM and 4 MB of flash. An earlier open Wi-Fi build connected on two boots. The current image and source-built bootloader have not run on hardware. The installer has only been tested with simulated devices.
+**Tested on a physical ESP32.** The [open Wi-Fi build](esp32/README.md) booted Linux on a classic ESP32 with 520 KB of RAM and 4 MB of flash. The Dugerior service started, and the board obtained an IP address and responded to a Mac over Wi-Fi.
+
+The test updated only the kernel and root filesystem. It kept the existing bootloader. A fresh installation with the source-built bootloader remains untested on hardware. The installer has only been tested with simulated devices.
 
 **Installation overwrites flash.** Use a spare board with no data you need. No prebuilt firmware is included. Read the [installation guide](esp32/INSTALL-WITH-AI.md) and [hardware test report](esp32/REPORT.md) first.
 

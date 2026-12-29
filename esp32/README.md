@@ -1,8 +1,8 @@
 # Dugerior for classic ESP32
 
 No prebuilt image is included. Read the [installation guide](INSTALL-WITH-AI.md) before using a spare board.
-The source-built bootloader and this exact image have not run on a board.
-The installer has been tested only with simulated devices.
+The [hardware test](REPORT.md#hardware-test) confirmed that Linux booted and Wi-Fi worked after updating the kernel and root filesystem on an existing ESP32 installation.
+The test kept the existing bootloader. The source-built bootloader and a fresh installation remain untested on hardware. The installer has only been tested with simulated devices.
 
 Dugerior runs Linux on a classic ESP32 with 520 KB of RAM and 4 MB of flash, without PSRAM or FreeRTOS. It stores Markdown notes on the board and gives agents access through an encrypted connection. The board can search, link and map notes, undo edits, discover relationships and run Lua 5.4 scripts.
 
@@ -149,6 +149,7 @@ and rule per attempt. See [REPORT.md](REPORT.md) for evidence and limits.
 
 | Component | Evidence and limits |
 | --- | --- |
+| Open Wi-Fi build from `8dbf53c` | Physical ESP32, 28 December 2026. Linux booted, the service started and the board responded over Wi-Fi. Existing bootloader retained. |
 | Earlier vendor firmware | Reported working on one ESP32-D0WD-V3 with 4 MB flash via a WPA2 phone hotspot. Notes, links, map, discovery, undo, Lua, encrypted port and relay ran. About 72–76 KB RAM free with 63 notes. |
 | Earlier hybrid experiment | The open PHY with a closed MAC booted only in an emulator. |
 | Supplied full open reference | CedarMAC and cedarphy linked into a 1,444,712-byte kernel. In the project emulator it mounted root and notes and init reached “listening”. No network came up. The emulator models only vendor-library hardware accesses. The 79 PC tests were reported separately. |
