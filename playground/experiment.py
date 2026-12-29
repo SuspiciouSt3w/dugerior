@@ -886,11 +886,72 @@ def _classify_colab_error(returncode, stdout, stderr):
     return f"Colab run failed (exit {returncode}); check colab CLI or run locally"
 
 
-def terminal_lua(source):
+def _clean_card_str(text, limit=160):
+    cleaned = re.sub(r'["\\\x00-\x1f]+', " ", str(text)).strip()
+    cleaned = re.sub(r"\s+", " ", cleaned)
+    return cleaned[:limit].strip() or "n/a"
+
+
+def terminal_lua(source, *, include_markdown=False):
     if not isinstance(source, str):
         raise ValueError("source must be a string")
     from lupa.lua54 import LuaRuntime
-    runner = r"""function(src)
+
+    curves = []
+    points = []
+    rings = []
+    readout = []
+    title_box = [None]
+    cur_curve = []
+
+    def add_point(x, y, z, color, r):
+        if len(points) >= 128:
+            raise ValueError("scene.point limit exceeded (max 128)")
+        points.append({
+            "x": round(float(x), 3),
+            "y": round(float(y), 3),
+            "z": round(float(z), 3),
+            "color": str(color),
+            "r": round(float(r), 2),
+        })
+
+    def start_curve():
+        if len(curves) >= 64:
+            raise ValueError("scene.curve limit exceeded (max 64)")
+        cur_curve.clear()
+
+    def curve_pt(x, y, z):
+        if len(cur_curve) >= 256:
+            raise ValueError("scene.curve point limit exceeded (max 256)")
+        cur_curve.append([round(float(x), 3), round(float(y), 3), round(float(z), 3)])
+
+    def finish_curve(color, width):
+        if len(cur_curve) > 0:
+            curves.append({
+                "color": str(color),
+                "width": round(float(width), 2),
+                "pts": list(cur_curve),
+            })
+        cur_curve.clear()
+
+    def add_ring(r, color, z):
+        if len(rings) >= 32:
+            raise ValueError("scene.ring limit exceeded (max 32)")
+        rings.append({
+            "r": round(float(r), 3),
+            "color": str(color),
+            "z": round(float(z), 3),
+        })
+
+    def add_metric(label, value):
+        if len(readout) >= 6:
+            raise ValueError("scene.metric limit exceeded (max 6)")
+        readout.append([str(label)[:48], str(value)[:48]])
+
+    def set_title(text):
+        title_box[0] = str(text)[:80]
+
+    runner = r"""function(src, add_point, start_curve, curve_pt, finish_curve, add_ring, add_metric, set_title)
   local load, sethook, pack, concat = load, debug.sethook, table.pack, table.concat
   local tostring, type, next, huge = tostring, type, next, math.huge
   local function copy(t) local r = {}; for k, v in next, t do r[k] = v end; return r end
@@ -908,6 +969,56 @@ def terminal_lua(source):
     out[#out + 1] = s
   end
   local function fmt(n, t) local p = {}; for i = 1, n do p[i] = tostring(t[i]) end; return concat(p, "\t") end
+  local function num_ok(v) return type(v) == "number" and v == v and v ~= huge and v ~= -huge end
+  local function clean_color(c, def)
+    if c == nil then return def end
+    if type(c) ~= "string" then error("color must be a hex string", 2) end
+    if c:match("^#%x%x%x$") or c:match("^#%x%x%x%x%x%x$") then return c end
+    error("color must be #rgb or #rrggbb", 2)
+  end
+  local scene = {
+    point = function(x, y, z, color, r)
+      if not (num_ok(x) and num_ok(y) and num_ok(z)) then error("scene.point expects finite x, y, z", 2) end
+      local c = clean_color(color, "#57dec4")
+      local rad = r == nil and 3.5 or r
+      if not (num_ok(rad) and rad >= 1 and rad <= 12) then error("scene.point radius must be 1..12", 2) end
+      add_point(x, y, z, c, rad)
+    end,
+    curve = function(pts, color, width)
+      if type(pts) ~= "table" then error("scene.curve expects a table of points", 2) end
+      local c = clean_color(color, "#57dec4")
+      local w = width == nil and 1.5 or width
+      if not (num_ok(w) and w >= 0.5 and w <= 4) then error("scene.curve width must be 0.5..4", 2) end
+      start_curve()
+      local n = #pts
+      if n > 256 then error("scene.curve point limit exceeded (max 256)", 2) end
+      for i = 1, n do
+        local p = pts[i]
+        if type(p) ~= "table" then error("scene.curve point must be a table", 2) end
+        local px = p[1] ~= nil and p[1] or p.x
+        local py = p[2] ~= nil and p[2] or p.y
+        local pz = p[3] ~= nil and p[3] or p.z
+        if not (num_ok(px) and num_ok(py) and num_ok(pz)) then error("scene.curve point expects finite x, y, z", 2) end
+        curve_pt(px, py, pz)
+      end
+      finish_curve(c, w)
+    end,
+    ring = function(r, color, z)
+      if not (num_ok(r) and r > 0) then error("scene.ring expects finite r > 0", 2) end
+      local c = clean_color(color, "#889bad")
+      local zv = z == nil and 0 or z
+      if not num_ok(zv) then error("scene.ring expects finite z", 2) end
+      add_ring(r, c, zv)
+    end,
+    metric = function(label, value)
+      if label == nil or value == nil then error("scene.metric expects label and value", 2) end
+      add_metric(tostring(label), tostring(value))
+    end,
+    title = function(text)
+      if type(text) ~= "string" then error("scene.title expects a string", 2) end
+      set_title(text)
+    end,
+  }
   local _setmetatable, _getmetatable, _rawget, _sub = setmetatable, getmetatable, rawget, string.sub
   local function safe_setmetatable(t, mt)
     if type(t) ~= "table" then error("setmetatable expects a table", 2) end
@@ -940,12 +1051,13 @@ def terminal_lua(source):
     pairs = pairs, next = next, ipairs = ipairs, type = type,
     tonumber = tonumber, tostring = tostring, assert = assert, error = error, select = select,
     setmetatable = safe_setmetatable,
+    scene = scene,
     print = function(...) printed = true; if bytes < cap then local t = pack(...); emit(fmt(t.n, t)) end end,
   }
   local fn, err = load("return \n" .. src, "=lua", "t", env)
   if not fn then fn, err = load(src, "=lua", "t", env) end
   if not fn then error(err, 0) end
-  sethook(function() error("instruction limit exceeded", 0) end, "", 500000)
+  sethook(function() error("instruction limit exceeded", 0) end, "", 200000)
   local res = pack(fn())
   sethook()
   if not printed and res.n == 1 and type(res[1]) == "number" and res[1] == res[1] and res[1] ~= huge and res[1] ~= -huge then
@@ -955,10 +1067,41 @@ def terminal_lua(source):
   return false, concat(out)
 end"""
     try:
-        lua = LuaRuntime(register_eval=False, register_builtins=False, max_memory=8388608, unpack_returned_tuples=True)
-        is_num, payload = lua.eval(runner)(source)
+        lua = LuaRuntime(register_eval=False, register_builtins=False, max_memory=2 * 1024 * 1024, unpack_returned_tuples=True)
+        is_num, payload = lua.eval(runner)(
+            source, add_point, start_curve, curve_pt, finish_curve, add_ring, add_metric, set_title
+        )
     except Exception as exc:
         raise ValueError(str(exc)) from exc
+
+    if curves or points or rings:
+        scene_title = title_box[0] or "lua scene"
+        data = {
+            "experiment": "scene",
+            "device": "lua",
+            "title": scene_title,
+            "readout": readout,
+            "curves": curves,
+            "points": points,
+            "rings": rings,
+        }
+        if include_markdown:
+            summary = _clean_card_str(f"Lua 3D scene: {scene_title}")
+            condition = _clean_card_str(f"curves={len(curves)}, points={len(points)}, rings={len(rings)}, lua")
+            if readout:
+                result_str = _clean_card_str(", ".join(f"{k}={v}" for k, v in readout[:3]))
+            else:
+                result_str = _clean_card_str(f"{len(curves)} curves, {len(points)} points, {len(rings)} rings")
+            data["markdown"] = (
+                "```lua dugerior\nreturn {\n"
+                f'  summary = "{summary}",\n'
+                f'  condition = "{condition}",\n'
+                f'  result = "{result_str}",\n'
+                "}\n```\n\n[[playground-scene]]\n\n"
+                "Sandboxed Lua 3D scene snapshot.\n"
+            )
+        return data
+
     if is_num and isinstance(payload, (int, float)) and not isinstance(payload, bool) and math.isfinite(payload):
         return {"value": payload}
     return {"output": payload}
@@ -979,23 +1122,29 @@ if __name__ == "__main__":
         if args and not (save or plot or record):
             raise ValueError("Use no flags or one of --export, --plot, --record")
 
-        max_chars = 16384 if plot else 512
+        max_chars = 16384 if plot else 4096
         raw = sys.stdin.read(max_chars + 1)
         if len(raw) > max_chars:
             raise ValueError(f"Input must be <= {max_chars} characters")
         text = raw.strip()
         if not text:
-            raise ValueError("Expected return braking(...), return projectile(...), or a math expression")
+            raise ValueError("Expected return braking(...), return projectile(...), return orbit(...), or a Lua expression")
 
         export_flag = save or plot or record
         mode, option, job = parse_target(text)
 
         if mode == "local" and option is None and not _looks_like_experiment(job):
             if plot:
-                print(json.dumps(terminal_lua(job)))
+                print(json.dumps(terminal_lua(job, include_markdown=True)))
                 sys.exit(0)
-            if save or record:
-                raise ValueError("Math mode does not support --export, or --record")
+            if record:
+                res = terminal_lua(job, include_markdown=True)
+                if res.get("experiment") == "scene":
+                    print(json.dumps(res))
+                    sys.exit(0)
+                raise ValueError("Math mode does not support --record")
+            if save:
+                raise ValueError("Math mode does not support --export")
             if not callable(globals().get("calculate")):
                 raise ValueError("Expected return braking(speed, limit, samples) or return projectile(speed, angle_deg, samples)")
             try:

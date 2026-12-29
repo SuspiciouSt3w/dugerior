@@ -8009,6 +8009,59 @@ class PlaygroundView extends Sekme {
         c.restore();
       };
       if (!result) return compass();
+      if (result.experiment === "scene" && (Array.isArray(result.curves) || Array.isArray(result.points) || Array.isArray(result.rings))) {
+        const curves = Array.isArray(result.curves) ? result.curves.filter(cv => cv && Array.isArray(cv.pts) && cv.pts.length) : [];
+        const points = Array.isArray(result.points) ? result.points.filter(Boolean) : [];
+        const rings = Array.isArray(result.rings) ? result.rings.filter(rg => rg && Number.isFinite(rg.r) && rg.r > 0) : [];
+        const pt3 = p => Array.isArray(p) ? [p[0] || 0, p[1] || 0, p[2] || 0] : [p?.x || 0, p?.y || 0, p?.z || 0];
+        let maxR = 1.0;
+        const bump = (x, y, z) => {
+          for (const v of [x, y, z]) if (Number.isFinite(v) && Math.abs(v) > maxR) maxR = Math.abs(v);
+        };
+        for (const cv of curves) for (const p of cv.pts) bump(...pt3(p));
+        for (const p of points) bump(...pt3(p));
+        for (const rg of rings) bump(rg.r, rg.r, rg.z || 0);
+        const s = 4.5 / maxR;
+        const safeCol = (col, fb) => typeof col === "string" && /^#[0-9a-f]{3,8}$/i.test(col) ? col : fb;
+        for (const rg of rings) {
+          const r = rg.r * s, z = (rg.z || 0) * s;
+          c.beginPath();
+          c.strokeStyle = safeCol(rg.color, "#889bad");
+          c.lineWidth = 1.2;
+          for (let k = 0; k <= 48; k++) {
+            const th = (k / 48) * Math.PI * 2;
+            const [rx, ry] = xy(r * Math.cos(th), r * Math.sin(th), z);
+            if (k === 0) c.moveTo(rx, ry); else c.lineTo(rx, ry);
+          }
+          c.stroke();
+        }
+        for (const cv of curves) {
+          const col = safeCol(cv.color, "#57dec4");
+          const w = Number.isFinite(cv.width) ? Math.max(0.5, Math.min(4, cv.width)) : 1.5;
+          c.beginPath(); c.strokeStyle = col.length === 7 ? col + "28" : "rgba(87,222,196,0.16)"; c.lineWidth = 1;
+          cv.pts.forEach((p, j) => {
+            const [px, py] = pt3(p);
+            const [sx, sy] = xy(px * s, py * s, 0);
+            if (j === 0) c.moveTo(sx, sy); else c.lineTo(sx, sy);
+          });
+          c.stroke();
+          c.beginPath(); c.strokeStyle = col; c.lineWidth = w;
+          cv.pts.forEach((p, j) => {
+            const [px, py, pz] = pt3(p);
+            const [sx, sy] = xy(px * s, py * s, pz * s);
+            if (j === 0) c.moveTo(sx, sy); else c.lineTo(sx, sy);
+          });
+          c.stroke();
+        }
+        for (const p of points) {
+          const [px, py, pz] = pt3(p);
+          const col = safeCol(p.color, "#57dec4");
+          const r = Number.isFinite(p.r) ? Math.max(1, Math.min(12, p.r)) : 3.5;
+          const [sx, sy] = xy(px * s, py * s, pz * s);
+          c.beginPath(); c.arc(sx, sy, r, 0, 2 * Math.PI); c.fillStyle = col; c.fill();
+        }
+        return compass();
+      }
       if (result.experiment === "orbit" && Array.isArray(result.orbits)) {
         const orbits = result.orbits.filter(o => o && Array.isArray(o.pts) && o.pts.length);
         if (orbits.length) {
@@ -8230,13 +8283,21 @@ class PlaygroundView extends Sekme {
       }).catch(() => {});
     };
     const showResult = (parsed, code = "") => {
+      const isScene = !!(parsed && typeof parsed === "object" && parsed.experiment === "scene" && (Array.isArray(parsed.curves) || Array.isArray(parsed.points) || Array.isArray(parsed.rings)));
       const isOrbit = !!(parsed && typeof parsed === "object" && parsed.experiment === "orbit" && Array.isArray(parsed.orbits));
       const isProjectile = !!(parsed && typeof parsed === "object" && parsed.experiment === "projectile" && Array.isArray(parsed.trajectories));
       const isBraking = !!(parsed && typeof parsed === "object" && typeof parsed.samples_per_group === "number" && Array.isArray(parsed.distances));
-      if (!isOrbit && !isProjectile && !isBraking) return false;
+      if (!isScene && !isOrbit && !isProjectile && !isBraking) return false;
       result = parsed;
       readout.empty();
-      if (isOrbit) {
+      if (isScene) {
+        if (Array.isArray(result.readout)) {
+          for (const pair of result.readout.slice(0, 6)) {
+            if (Array.isArray(pair) && pair.length >= 2) readout.createSpan({ text: pair[0] + "  " + pair[1] });
+          }
+        }
+        if (code) log.setText(code.split("\n")[0].slice(0, 64) + "  ·  " + (result.device || "lua") + "  ·  " + (result.title || "3D scene"));
+      } else if (isOrbit) {
         readout.createSpan({ text: "Bound  " + result.bound_orbits + "/" + result.samples });
         readout.createSpan({ text: "Escaped  " + result.escaped });
         readout.createSpan({ text: "Crashed  " + result.crashed });
@@ -8253,7 +8314,7 @@ class PlaygroundView extends Sekme {
         readout.createSpan({ text: "Limit  " + result.limit_m + " m" });
         if (code) log.setText(code + "  ·  " + result.device + "  ·  synthetic braking");
       }
-      refreshLinks(isOrbit ? "orbit" : isProjectile ? "projectile" : "braking");
+      refreshLinks(isScene ? "scene" : isOrbit ? "orbit" : isProjectile ? "projectile" : "braking");
       draw();
       return true;
     };
@@ -8273,7 +8334,7 @@ class PlaygroundView extends Sekme {
       if (code === "stop") { input.value=""; if (!stopJob()) log.setText("Nothing running."); return; }
       if (this.child) return;
       if (code === "clear") { result=null; input.value=""; log.setText(""); readout.empty(); clearLinks(); draw(); return; }
-      if (code === "help") return log.setText("return braking(speed, limit, samples)  ·  return projectile(speed, angle, samples)  ·  return orbit(1.0, 25, 4096)  ·  gpu / cpu / colab / colab gpu / ssh return ...  ·  local v=4; return v^2  ·  print(...)  ·  Shift+Enter newline  ·  ↑ recall  ·  linux  ·  save to active source / save vault  ·  clear  ·  drag/shift+mid orbit · mid/right/shift+drag pan · scroll zoom · Esc/stop cancel · dblclick reset");
+      if (code === "help") return log.setText("return braking(speed, limit, samples)  ·  return projectile(speed, angle, samples)  ·  return orbit(1.0, 25, 4096)  ·  scene.curve / scene.point / scene.ring  ·  gpu / cpu / colab / colab gpu / ssh return ...  ·  local v=4; return v^2  ·  print(...)  ·  Shift+Enter newline  ·  ↑ recall  ·  linux  ·  save to active source / save vault  ·  clear  ·  drag/shift+mid orbit · mid/right/shift+drag pan · scroll zoom · Esc/stop cancel · dblclick reset");
       if (code === "save" || code === "save vault") {
         if (!result?.markdown) return log.setText("Run a simulation first.");
         const exp = typeof result.experiment === "string" && /^[a-z0-9_-]+$/i.test(result.experiment) ? result.experiment : "braking";
@@ -8308,7 +8369,7 @@ class PlaygroundView extends Sekme {
       const isGpu = !!(cloudMatch && cloudMatch[1]);
       const isSsh = /^ssh\s+(?!=)/i.test(code);
       const isLocalDevice = /^(?:gpu|cpu)\s+(?!=)/i.test(code);
-      const isExperiment = isCloud || isSsh || isLocalDevice || /\b(braking|projectile|orbit)\b/i.test(code);
+      const isExperiment = isCloud || isSsh || isLocalDevice || /\b(braking|projectile|orbit|scene)\b/i.test(code);
       if (isExperiment) { result=null; readout.empty(); clearLinks(); draw(); }
       last=code; input.value=""; log.setText(code+(isSsh ? "  ·  running over SSH…" : isGpu ? "  ·  running on Colab GPU…" : isCloud ? "  ·  running on Colab…" : "  ·  running…"));
       const opts = { timeout: isCloud ? 290000 : isSsh ? 200000 : 30000, maxBuffer: 65536 };

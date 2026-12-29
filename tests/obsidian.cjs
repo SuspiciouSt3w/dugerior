@@ -230,6 +230,18 @@ async function verify() {
       }, 'return orbit(1.0, 25, 4096)'), true);
       assert.deepEqual(readoutSpans, ['Bound  4000/4096', 'Escaped  64', 'Crashed  32']);
       assert.ok(lineFrames.length > orbitFramesBefore && lineFrames.at(-1).length > 350, 'orbit must render crash ring, equatorial shadows, and 3D orbital paths');
+      // Generic 3D Lua scene rendering and readout
+      const sceneFramesBefore = lineFrames.length;
+      assert.equal(play.setResult({
+        experiment: 'scene', device: 'lua', title: 'Custom Lua',
+        readout: [['Bodies', '3'], ['Steps', '200']],
+        rings: [{ r: 2.0, color: '#ffbf69', z: 0 }],
+        curves: [{ pts: [[0, 0, 0], [1, 1, 1.5], [2, 0, 0]], color: '#57dec4', width: 2 }],
+        points: [{ x: 0, y: 0, z: 0, color: '#ffbf69', r: 5 }],
+      }, 'scene.title("Custom Lua")\nscene.point(0,0,0)'), true);
+      assert.deepEqual(readoutSpans, ['Bodies  3', 'Steps  200']);
+      assert.match(logText, /Custom Lua/);
+      assert.ok(lineFrames.length > sceneFramesBefore && lineFrames.at(-1).length > 360, 'scene must render rings and 3D curves');
       // Braking rendering stays working
       assert.equal(play.setResult({
         experiment: 'braking', device: 'cpu', samples_per_group: 4,

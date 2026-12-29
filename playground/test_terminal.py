@@ -154,6 +154,35 @@ def test_infinite_loop_timeout() -> None:
     assert elapsed < 5.0, f"Infinite loop took {elapsed:.2f}s"
 
 
+def test_scene_builder() -> None:
+    code = """
+scene.title("Helical orbit")
+scene.ring(2.0, "#889bad", 0)
+scene.point(0, 0, 0, "#ffbf69", 6)
+local pts = {}
+for i = 0, 60 do
+  local t = i * 0.2
+  pts[#pts + 1] = { math.cos(t) * 2.0, math.sin(t) * 2.0, t * 0.15 }
+end
+scene.curve(pts, "#57dec4", 2)
+scene.metric("Points", #pts)
+scene.metric("Radius", "2.0 m")
+"""
+    proc = _run(code)
+    assert proc.returncode == 0, f"Expected exit 0, got {proc.returncode}: {proc.stderr!r}"
+    data = json.loads(proc.stdout)
+    assert data["experiment"] == "scene"
+    assert data["device"] == "lua"
+    assert data["title"] == "Helical orbit"
+    assert len(data["curves"]) == 1 and len(data["curves"][0]["pts"]) == 61
+    assert data["curves"][0]["color"] == "#57dec4" and data["curves"][0]["width"] == 2
+    assert len(data["points"]) == 1 and data["points"][0]["r"] == 6
+    assert len(data["rings"]) == 1 and data["rings"][0]["r"] == 2.0
+    assert data["readout"] == [["Points", "61"], ["Radius", "2.0 m"]]
+    md = data["markdown"]
+    assert "```lua dugerior" in md and "[[playground-scene]]" in md and len(md) < 640
+
+
 def main() -> None:
     for test in (
         test_numeric_expressions,
@@ -165,6 +194,7 @@ def main() -> None:
         test_over_512_chars,
         test_sandbox_and_reject_os_execute,
         test_infinite_loop_timeout,
+        test_scene_builder,
     ):
         test()
 
