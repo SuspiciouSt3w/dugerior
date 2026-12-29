@@ -16,7 +16,7 @@ cells = [
          "Paste the AI-generated Lua job below. Arguments are speed (m/s), stopping limit (m) and sample count. No vault upload, AI account or key required. "
          "This synthetic example does not validate a physical robot.", "markdown"),
     cell("%pip -q install lupa==2.9"),
-    cell((here / "experiment.py").read_text().split('if __name__ ==')[0]),
+    cell((here / "experiment.py").read_text().split('def calculate(', 1)[0]),
     cell('job = ' + repr((here / "job.lua").read_text().strip())),
     cell('data, note = experiment(job, export=True)\nprint(data)'),
     cell('from google.colab import files\nwith open("braking-run.md", "x", encoding="utf8") as f:\n'

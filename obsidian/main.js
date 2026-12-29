@@ -7442,16 +7442,17 @@ class PlaygroundView extends Sekme {
     const log = terminal.createEl("pre", { attr: { "aria-live": "polite" } });
     const line = terminal.createDiv();
     line.createSpan({ text: "lua ›" });
-    const input = line.createEl("input", { attr: { placeholder: "return braking(4, 2, 1024)", "aria-label": "Lua job", spellcheck: "false", maxlength: "128" } });
-    let angle = -.48, zoom = 1, last, result, drag;
+    const input = line.createEl("input", { attr: { placeholder: "return braking(4, 2, 1024)", "aria-label": "Lua job", spellcheck: "false", maxlength: "512" } });
+    let angle = -.48, pitch = Math.asin(.56), zoom = 1, panX = 0, panY = 0, last, result, drag;
+    const pointers = new Map();
     const draw = () => {
       const w = stage.clientWidth, h = stage.clientHeight, d = Math.min(window.devicePixelRatio || 1, 2);
       canvas.width = w*d; canvas.height = h*d;
       const c = canvas.getContext("2d");
       c.scale(d,d);
       c.translate(w/2,h/2);
-      const scale = Math.min(w,h*1.5)*zoom/13, a = Math.cos(angle), b = Math.sin(angle);
-      const xy = (x,y) => [scale*(x*a-y*b),scale*.56*(x*b+y*a)];
+      const scale = Math.min(w,h*1.5)*zoom/13, a = Math.cos(angle), b = Math.sin(angle), sp = Math.sin(pitch), cp = Math.cos(pitch);
+      const xy = (x,y) => [panX+scale*(x*a-y*b),panY+scale*sp*(x*b+y*a)];
       const stroke = (x,y,u,v,color,width=1) => {
         c.beginPath(); c.strokeStyle = color; c.lineWidth = width;
         c.moveTo(...xy(x,y)); c.lineTo(...xy(u,v)); c.stroke();
@@ -7469,13 +7470,20 @@ class PlaygroundView extends Sekme {
         c.strokeStyle = 'rgba(128,136,148,0.24)';
         c.lineWidth = 1;
         c.fill(); c.stroke();
-        const axes = [[a, 0.56 * b, 0.83 * b, '#c97a76'], [-b, 0.56 * a, 0.83 * a, '#7eb08a'], [0, -0.83, 0.56, '#7a9ec2']].sort((u, v) => u[2] - v[2]);
+        const axes = [[a, sp * b, cp * b, '#c97a76'], [-b, sp * a, cp * a, '#7eb08a'], [0, -cp, sp, '#7a9ec2']].sort((u, v) => u[2] - v[2]);
         c.lineWidth = 1.5; c.lineCap = 'round';
-        for (const [gx, gy, d, col] of axes) {
-          const px = gx * r, py = gy * r, l = Math.hypot(px, py), ux = px / l, uy = py / l;
-          c.globalAlpha = d < 0 ? 0.52 : 0.92; c.strokeStyle = c.fillStyle = col;
-          c.beginPath(); c.moveTo(0, 0); c.lineTo(px - ux * 3, py - uy * 3); c.stroke();
-          c.beginPath(); c.moveTo(px, py); c.lineTo(px - ux * 5 - uy * 2.3, py - uy * 5 + ux * 2.3); c.lineTo(px - ux * 5 + uy * 2.3, py - uy * 5 - ux * 2.3); c.closePath(); c.fill();
+        for (const [gx, gy, dz, col] of axes) {
+          const px = gx * r, py = gy * r, l = Math.hypot(px, py);
+          c.globalAlpha = dz < 0 ? 0.52 : 0.92; c.strokeStyle = c.fillStyle = col;
+          if (l > 0.5) {
+            const ux = px / l, uy = py / l, ah = Math.min(5, l), aw = ah * 0.46;
+            if (l > 3) {
+              c.beginPath(); c.moveTo(0, 0); c.lineTo(px - ux * 3, py - uy * 3); c.stroke();
+            }
+            c.beginPath(); c.moveTo(px, py); c.lineTo(px - ux * ah - uy * aw, py - uy * ah + ux * aw); c.lineTo(px - ux * ah + uy * aw, py - uy * ah - ux * aw); c.closePath(); c.fill();
+          } else {
+            c.beginPath(); c.arc(px, py, 2, 0, Math.PI * 2); c.fill();
+          }
         }
         c.globalAlpha = 0.7; c.fillStyle = '#9aa3b0'; c.beginPath(); c.arc(0, 0, 1.6, 0, Math.PI * 2); c.fill();
         c.restore();
@@ -7495,11 +7503,79 @@ class PlaygroundView extends Sekme {
       }
       compass();
     };
-    canvas.onpointerdown = e => { drag=e.clientX; canvas.setPointerCapture(e.pointerId); };
-    canvas.onpointermove = e => { if (drag !== undefined) { angle+=(e.clientX-drag)*.007; drag=e.clientX; draw(); } };
-    canvas.onlostpointercapture = () => { drag=undefined; };
-    canvas.ondblclick = () => { angle=-.48; zoom=1; draw(); };
-    canvas.onwheel = e => { e.preventDefault(); zoom=Math.max(.4,Math.min(5,zoom*Math.exp(-e.deltaY*.002))); draw(); };
+    if (canvas.style) canvas.style.touchAction = "none";
+    const syncPinch = () => {
+      const [p1, p2] = pointers.values();
+      drag = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2, d: Math.hypot(p2.x - p1.x, p2.y - p1.y), mode: "pinch" };
+    };
+    const endPointer = e => {
+      if (e && e.pointerId !== undefined) {
+        pointers.delete(e.pointerId);
+        if (canvas.hasPointerCapture && canvas.hasPointerCapture(e.pointerId)) {
+          try { canvas.releasePointerCapture(e.pointerId); } catch {}
+        }
+      } else {
+        pointers.clear();
+      }
+      if (pointers.size >= 2) syncPinch();
+      else if (pointers.size === 1) {
+        const [p] = pointers.values();
+        drag = { x: p.x, y: p.y, mode: p.mode };
+      } else {
+        drag = undefined;
+      }
+    };
+    canvas.onpointerdown = e => {
+      if (e.pointerType !== "touch" && e.button !== undefined && e.button !== 0 && e.button !== 1) return;
+      if (e.button === 1) e.preventDefault();
+      const mode = (e.button === 1 || e.shiftKey) ? "pan" : "orbit";
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, mode });
+      try { canvas.setPointerCapture(e.pointerId); } catch {}
+      if (pointers.size >= 2) syncPinch();
+      else drag = { x: e.clientX, y: e.clientY, mode };
+    };
+    canvas.onpointermove = e => {
+      const p = pointers.get(e.pointerId);
+      if (!p) return;
+      const dx = e.clientX - p.x, dy = e.clientY - p.y;
+      p.x = e.clientX; p.y = e.clientY;
+      if (pointers.size >= 2) {
+        const [p1, p2] = pointers.values();
+        const mx = (p1.x + p2.x) / 2, my = (p1.y + p2.y) / 2, dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+        if (drag && drag.mode === "pinch") {
+          if (drag.d > 0 && dist > 0) {
+            const next = Math.max(.4, Math.min(5, zoom * dist / drag.d));
+            const k = next / zoom;
+            panX *= k; panY *= k; zoom = next;
+          }
+          panX += mx - drag.x;
+          panY += my - drag.y;
+        }
+        drag = { x: mx, y: my, d: dist, mode: "pinch" };
+        draw();
+        return;
+      }
+      if (p.mode === "pan" || e.shiftKey) {
+        panX += dx;
+        panY += dy;
+      } else {
+        angle += dx * .007;
+        pitch = Math.max(.08, Math.min(Math.PI / 2, pitch + dy * .007));
+      }
+      drag = { x: p.x, y: p.y, mode: p.mode };
+      draw();
+    };
+    canvas.onpointerup = endPointer;
+    canvas.onpointercancel = endPointer;
+    canvas.onlostpointercapture = endPointer;
+    canvas.ondblclick = () => { angle = -.48; pitch = Math.asin(.56); zoom = 1; panX = 0; panY = 0; draw(); };
+    canvas.onwheel = e => {
+      e.preventDefault();
+      const next = Math.max(.4, Math.min(5, zoom * Math.exp(-e.deltaY * .002)));
+      const k = next / zoom;
+      panX *= k; panY *= k; zoom = next;
+      draw();
+    };
     this.observer = new ResizeObserver(draw);
     this.observer.observe(stage);
     input.onkeydown = e => {
@@ -7509,7 +7585,7 @@ class PlaygroundView extends Sekme {
       const code = input.value.trim();
       if (!code) return;
       if (code === "clear") { result=null; input.value=""; log.setText(""); readout.empty(); draw(); return; }
-      if (code === "help") return log.setText("return braking(speed m/s, limit m, even samples)  ·  ↑ recall  ·  save to vault  ·  clear  ·  drag to rotate");
+      if (code === "help") return log.setText("return braking(speed m/s, limit m, even samples)  ·  colab return braking(...)  ·  local v=4; return v^2  ·  ↑ recall  ·  save  ·  clear  ·  drag to orbit  ·  shift-drag to pan");
       if (code === "save") {
         if (!result?.markdown) return log.setText("Run a simulation first.");
         const file = "braking-" + Date.now() + ".md";
@@ -7518,17 +7594,33 @@ class PlaygroundView extends Sekme {
         return;
       }
       if (!PC) return log.setText("Local simulation requires desktop.");
+      if (code.length > 512) return log.setText("Input exceeds 512 characters.");
       const home = path.join(os.homedir(), ".dugerior");
       const python = process.env.DUGERIOR_PYTHON || path.join(home,"playground","bin","python");
       const script = path.join(home,"app","playground","experiment.py");
       if (!path.isAbsolute(python) || !fs.existsSync(python) || !fs.existsSync(script)) return log.setText("Install the optional Playground environment first.");
-      result=null; readout.empty(); draw();
-      last=code; input.value=""; log.setText(code+"  ·  running…");
-      this.child = execFile(python, ["-I","-B",script,"--plot"], {timeout:30000,maxBuffer:65536}, (err,out,stderr) => {
+      const isCloud = /^colab\s+(?!=)/i.test(code);
+      const isExperiment = isCloud || /\bbraking\b/i.test(code);
+      if (isExperiment) { result=null; readout.empty(); draw(); }
+      last=code; input.value=""; log.setText(code+(isCloud ? "  ·  running on Colab…" : "  ·  running…"));
+      this.child = execFile(python, ["-I","-B",script,"--plot"], {timeout:isCloud ? 290000 : 30000,maxBuffer:65536}, (err,out,stderr) => {
         this.child=null;
-        if (err) return log.setText(stderr.trim().split("\n").pop() || "Simulation failed.");
+        if (err) {
+          if (isExperiment) { result=null; readout.empty(); draw(); }
+          const msg = (stderr || "").trim().split("\n").pop();
+          return log.setText(msg || (err.killed ? (isCloud ? "Colab simulation timed out." : "Simulation timed out.") : "Simulation failed."));
+        }
         try {
-          result=JSON.parse(out);
+          const parsed = JSON.parse(out);
+          if (parsed && typeof parsed.value === "number") {
+            log.setText(code+"  =  "+parsed.value);
+            return;
+          }
+          if (!parsed || typeof parsed !== "object" || typeof parsed.samples_per_group !== "number") {
+            if (isExperiment) { result=null; readout.empty(); draw(); }
+            return log.setText("Invalid simulation output.");
+          }
+          result=parsed;
           readout.empty();
           for (const [label,value] of [["Low",result.low_friction_pass],["High",result.high_friction_pass]]) {
             readout.createSpan({text:label+" friction  "+value+"/"+result.samples_per_group});
@@ -7536,7 +7628,10 @@ class PlaygroundView extends Sekme {
           readout.createSpan({text:"Limit  "+result.limit_m+" m"});
           log.setText(code+"  ·  "+result.device+"  ·  synthetic braking");
           draw();
-        } catch { log.setText("Invalid simulation output."); }
+        } catch {
+          if (isExperiment) { result=null; readout.empty(); draw(); }
+          log.setText("Invalid simulation output.");
+        }
       });
       this.child.stdin.on("error",()=>{});
       this.child.stdin.end(code);

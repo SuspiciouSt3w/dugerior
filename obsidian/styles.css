@@ -7,18 +7,18 @@
 .dugerior-alan .izgara { stroke: var(--cizgi); stroke-opacity: .05; fill: none; }
 .dugerior-alan .eksen { stroke: var(--cizgi); stroke-opacity: .16; fill: none; }
 .dugerior-alan .uc { fill: var(--text-muted); font-size: 11.5px; paint-order: stroke; stroke: var(--zemin); stroke-width: 5px; stroke-linejoin: round; }
-.dugerior-alan .bag { stroke: var(--cizgi); stroke-opacity: .2; transition: stroke .18s, stroke-opacity .18s; }
-.dugerior-alan .bag.uzak { stroke-opacity: .07; }
-.dugerior-alan .bag.zit { stroke: var(--text-error); stroke-opacity: .6; }
+.dugerior-alan .bag { stroke: color-mix(in srgb, var(--text-muted) 45%, var(--text-faint)); transition: stroke .18s; }
+.dugerior-alan .bag.uzak { stroke: color-mix(in srgb, var(--text-faint) 35%, var(--zemin)); }
+.dugerior-alan .bag.zit { stroke: var(--text-error); }
 .dugerior-alan .nokta { fill: var(--renk, var(--graph-node, var(--text-muted))); outline: none; }
-.dugerior-alan .bag.plain { stroke-dasharray: 5 4; }
-.dugerior-alan .bag.partial { stroke-dasharray: 1 3; stroke-linecap: round; }
+.dugerior-alan .bag.plain:not(.uzak):not(.zit):not(.partial):not(.parla) { stroke: var(--text-faint); }
+.dugerior-alan .bag.partial { stroke: var(--text-warning); }
 .dugerior-alan .nokta.unscored { fill-opacity: .5; }
 .dugerior-alan .nokta.partial { fill-opacity: .75; }
 .dugerior-alan .nokta.unlinked { stroke: var(--text-muted); stroke-width: 1px; stroke-dasharray: 2 2; }
 .dugerior-alan .etiket { fill: var(--text-muted); font-size: var(--punto); text-anchor: middle; }
 .dugerior-alan .etiket.odak { fill: var(--text-normal); paint-order: stroke; stroke: var(--zemin); stroke-width: 4px; stroke-linejoin: round; }
-.dugerior-alan .bag.parla:not(.zit) { stroke: var(--vurgu); stroke-opacity: .8; }
+.dugerior-alan .bag.parla:not(.zit) { stroke: var(--vurgu); }
 .dugerior-alan .nokta.secili, .dugerior-alan .nokta:focus-visible { stroke: var(--text-normal); stroke-width: 2px; fill-opacity: 1; }
 
 .dugerior-metin { max-width: var(--file-line-width, 700px); margin: 0 auto; }
