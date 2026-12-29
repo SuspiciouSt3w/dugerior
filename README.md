@@ -1,15 +1,21 @@
 # Dugerior
 
-**An experiential logic core for AI agents.** Dugerior stores experiences in Markdown, follows the relations between them and shows the evidence behind each conclusion or contradiction.
+**Your agents’ memory. All yours.**
 
-Run it locally on macOS or Linux, explore the [memory map in Obsidian](#use-dugerior-in-obsidian), or build the [ESP32 version](#esp32). The desktop version needs no board.
+```sh
+npx dugerior
+```
+
+See a contradiction in eight fictional notes. The preview runs locally without reading your notes or changing your agent settings. Use Node.js 18+ and npm on macOS or Linux. No account or ESP32 is required.
+
+Dugerior is an experiential logic core for AI agents. It stores experiences in Markdown and shows the evidence behind each conclusion or contradiction. Explore the [memory map in Obsidian](#use-dugerior-in-obsidian) or build the [ESP32 version](#esp32).
+
+Run `npx dugerior setup` to connect your agents. You can review the proposed changes before applying them.
 
 ## Try the demo
 
-Run the demo directly from GitHub on macOS or Linux with Node.js 18+, npm and Git installed. No ESP32 is required.
-
 ```sh
-npx --yes github:SuspiciouSt3w/dugerior demo
+npx dugerior demo
 ```
 
 The demo uses fictional bakery notes in a temporary folder. It leaves your agent settings alone and prints the path to an SVG map. One finding looks like this.
@@ -43,7 +49,7 @@ The maintainer has used Dugerior with both **Claude Duet** and **ChatGPT Dot (GP
 
 To check the connection, ask one agent to save a unique phrase in a Dugerior note. In a fresh conversation, ask the other agent to find the note by title and quote the phrase without giving it the answer. Then switch roles.
 
-For clients that support local Model Context Protocol (MCP) servers over stdio, the server command is `npx --yes github:SuspiciouSt3w/dugerior#a6487811eb3597c699eb6cdfe93b83ad36ef1372 mcp`. Only connect trusted clients, since the server also exposes tools that can edit and delete notes.
+For clients that support local Model Context Protocol (MCP) servers over stdio, the server command is `npx --yes dugerior@0.4.2 mcp`. Only connect trusted clients, since the server also exposes tools that can edit and delete notes.
 
 Try this prompt in a connected agent:
 
@@ -52,14 +58,14 @@ Try this prompt in a connected agent:
 ### Automatic setup for supported clients
 
 ```sh
-npx --yes github:SuspiciouSt3w/dugerior setup
+npx dugerior setup
 ```
 
 Setup lists detected clients and asks before changing settings. It supports Claude Code, Codex, Cursor, Gemini CLI, Antigravity and Claude Desktop on macOS. Start a new session after setup. Claude Code loads the `me` note at startup and looks for relevant notes on each prompt. Other clients decide when to use the tools.
 
 - The default memory folder is `~/dugerior`. Use `--notes "/path/to/memory"` to select another folder.
-- Run `npx --yes github:SuspiciouSt3w/dugerior status`, `npx --yes github:SuspiciouSt3w/dugerior discover` or `npx --yes github:SuspiciouSt3w/dugerior history` to inspect your memory.
-- Run `npx --yes github:SuspiciouSt3w/dugerior remove` to disconnect the desktop integration. Notes and Obsidian plugins stay in place.
+- Run `npx dugerior status`, `npx dugerior discover` or `npx dugerior history` to inspect your memory.
+- Run `npx dugerior remove` to disconnect the desktop integration. Notes and Obsidian plugins stay in place.
 
 **Privacy.** Notes are plain text. Keep passwords and keys out of them. An agent may send the passages it reads to its model provider.
 
@@ -68,7 +74,7 @@ Setup lists detected clients and asks before changing settings. It supports Clau
 To install the desktop engine and [plugin](obsidian/README.md) together, choose an existing vault.
 
 ```sh
-npx --yes github:SuspiciouSt3w/dugerior setup --obsidian "/path/to/My Vault"
+npx dugerior setup --obsidian "/path/to/My Vault"
 ```
 
 Reload the vault and enable **Dugerior** in **Settings → Community plugins**. Setup leaves plugin activation to you and stops if a different version occupies the target folder.
@@ -95,7 +101,7 @@ For development, clone the repository with `git clone https://github.com/Suspici
 
 ```sh
 npm run pack:local
-npx --offline --yes --package ./dist/dugerior-0.4.1.tgz dugerior demo
+npx --offline --yes --package ./dist/dugerior-0.4.2.tgz dugerior demo
 ```
 
 The archive includes the desktop engine, examples, Obsidian plugin and licenses. ESP32 sources and Colab experiments stay in the repository.
