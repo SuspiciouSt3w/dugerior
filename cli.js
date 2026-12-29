@@ -345,9 +345,41 @@ function remove() {
 }
 
 // ---------- demo ----------
+function copyExamples(dir) {
+  for (const f of fs.readdirSync(path.join(__dirname, 'examples'))) fs.copyFileSync(path.join(__dirname, 'examples', f), path.join(dir, f));
+}
+
+function welcome() {
+  const color = process.stdout.isTTY && !('NO_COLOR' in process.env) && process.env.TERM !== 'dumb';
+  const paint = (code, text) => color ? `\x1b[${code}m${text}\x1b[0m` : text;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), ID + '-preview-'));
+  try {
+    copyExamples(dir);
+    const line = run(['kesfet'], '', dir).split('\n').find(row => row.startsWith('contradiction\t'));
+    console.log(`
+  ${paint('1;36', '◉──≠──◉')}  ${paint('1', TITLE)}  v${VERSION}
+           Your agents’ memory. All yours.
+`);
+    if (line) {
+      const evidence = line.split('\t| ')[1].split(' ; ');
+      console.log('  Contradiction found · fictional bakery notes');
+      for (const step of evidence) {
+        console.log('  ' + (step.includes(' ≠ ') ? paint('1;33', '└─ ' + step) : '│  ' + step));
+      }
+    }
+    console.log(`
+  npx ${ID} demo    Explore the evidence and map
+  npx ${ID} setup   Connect your agents
+  npx ${ID} --help  All commands
+`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 function demo() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), ID + '-demo-'));
-  for (const f of fs.readdirSync(path.join(__dirname, 'examples'))) fs.copyFileSync(path.join(__dirname, 'examples', f), path.join(dir, f));
+  copyExamples(dir);
   const pretty = t => t.replace(/^(\w+)\t(\S+)\t(?:(\S+)\t(\S+)|(\S+)\t(\S+)\t\S+\t\S+)\t\| (.*)$/gm,
     (_, kind, a, rel, b, b2, pct, why) => rel ? `${kind}: ${a} ${rel} ${b}\n  because ${why}` : `${kind}: ${a} … ${b2}  (${pct}, both know: ${why})`);
   const show = (title, args) => console.log(`\n── ${title}\n${pretty(run(args, '', dir))}`);
@@ -359,7 +391,7 @@ function demo() {
   show('An AI deletes a note...', ['sil', 'sourdough']);
   show('...and it comes back', ['geri']);
   const svg = path.join(dir, 'map.svg'); fs.writeFileSync(svg, run(['ciz'], '', dir));
-  console.log(`\n── Map: right = worked well, up = paid off fast, faded = not scored yet\n${svg}\n\nUse it for real: node ${quote(path.join(__dirname, 'cli.js'))} setup`);
+  console.log(`\n── Map: right = worked well, up = paid off fast, faded = not scored yet\n${svg}\n\nConnect your agents: npx ${ID} setup`);
 }
 
 const SHORT = { status: 'memory_status', search: 'memory_search', read: 'memory_read', neighbors: 'memory_neighbors', suggest: 'memory_suggest', compare: 'memory_compare', discover: 'memory_discover', gaps: 'memory_gaps',
@@ -375,6 +407,7 @@ const HELP = `${TITLE} ${VERSION}: infers conclusions, contradictions and gaps f
   map > map.svg | scale | mcp`;
 
 async function main([cmd, ...rest]) {
+  if (cmd === undefined) return welcome();
   if (cmd === 'setup') return setup(rest);
   if (cmd === 'demo') return demo();
   if (cmd === 'remove') return remove();

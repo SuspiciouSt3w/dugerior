@@ -45,6 +45,12 @@ try {
   assert.deepEqual(pack.files.map(f => f.path).sort(), [...names, 'package.json'].sort());
   const archive = path.join(temp, pack.filename);
   const runPackage = (...args) => run('npx', ['--offline', '--yes', '--package', archive, 'dugerior', ...args]);
+  const preview = runPackage();
+  assert.match(preview, /All yours[.]/);
+  assert.match(preview, /fast-menu ≠ patience-pays/);
+  assert.match(preview, /npx dugerior setup/);
+  assert.ok(!preview.includes('\x1b'));
+  assert.match(runPackage('--help'), /undo/);
   assert.match(runPackage('demo'), /contradiction: fast-menu ≠ patience-pays/);
   const project = path.join(temp, 'consumer');
   fs.mkdirSync(project);
