@@ -6490,7 +6490,7 @@ var PC = Platform.isDesktopApp;
 var [{ execFile }, fs, os, path] = PC ? [require("child_process"), require("fs"), require("os"), require("path")] : [{}];
 var OKUR = /* @__PURE__ */ new Set(["noktalar", "cizgiler", "oku", "kesfet", "bosluklar", "gecmis"]);
 var SISTEM = /^sistem (bellek|dizin \/notlar|dosya \/notlar\/[\w-]+(\.[\w-]+)*\.lua)$/;
-var VARSAYILAN = { kaynak: PC ? "klasor" : "kapi", kopru: "", python: "", motor: "", klasor: "" };
+var VARSAYILAN = { kaynak: PC ? "klasor" : "kapi", kopru: "", python: "", motor: "", klasor: "", sshHost: "", sshPython: "" };
 var ESKI = 6e4;
 var ANLAM = { "=": "same claim", "≈": "partly the same", "≠": "contradicts", "-": "linked", "?": "unknown relationship" };
 var yol = (y) => y.trim().replace(/^~(?=\/|$)/, os.homedir());
@@ -7691,7 +7691,7 @@ class PlaygroundView extends Sekme {
       const code = String(raw ?? "").trim();
       if (!code) return;
       if (code === "clear") { result=null; input.value=""; log.setText(""); readout.empty(); clearLinks(); draw(); return; }
-      if (code === "help") return log.setText("return braking(speed, limit, samples)  ·  return projectile(speed, angle, samples)  ·  colab / colab gpu return ...  ·  local v=4; return v^2  ·  ↑ recall  ·  save  ·  clear  ·  drag to orbit  ·  shift-drag to pan");
+      if (code === "help") return log.setText("return braking(speed, limit, samples)  ·  return projectile(speed, angle, samples)  ·  gpu / cpu / colab / colab gpu / ssh return ...  ·  local v=4; return v^2  ·  ↑ recall  ·  save  ·  clear  ·  drag to orbit  ·  shift-drag to pan");
       if (code === "save") {
         if (!result?.markdown) return log.setText("Run a simulation first.");
         const exp = typeof result.experiment === "string" && /^[a-z0-9_-]+$/i.test(result.experiment) ? result.experiment : "braking";
@@ -7709,15 +7709,23 @@ class PlaygroundView extends Sekme {
       const cloudMatch = /^colab(?:\s+(gpu(?::(?:t4|l4|a100))?))?\s+(?!=)/i.exec(code);
       const isCloud = !!cloudMatch;
       const isGpu = !!(cloudMatch && cloudMatch[1]);
-      const isExperiment = isCloud || /\b(braking|projectile)\b/i.test(code);
+      const isSsh = /^ssh\s+(?!=)/i.test(code);
+      const isLocalDevice = /^(?:gpu|cpu)\s+(?!=)/i.test(code);
+      const isExperiment = isCloud || isSsh || isLocalDevice || /\b(braking|projectile)\b/i.test(code);
       if (isExperiment) { result=null; readout.empty(); clearLinks(); draw(); }
-      last=code; input.value=""; log.setText(code+(isGpu ? "  ·  running on Colab GPU…" : isCloud ? "  ·  running on Colab…" : "  ·  running…"));
-      this.child = execFile(python, ["-I","-B",script,"--plot"], {timeout:isCloud ? 290000 : 30000,maxBuffer:65536}, (err,out,stderr) => {
+      last=code; input.value=""; log.setText(code+(isSsh ? "  ·  running over SSH…" : isGpu ? "  ·  running on Colab GPU…" : isCloud ? "  ·  running on Colab…" : "  ·  running…"));
+      const opts = { timeout: isCloud ? 290000 : isSsh ? 200000 : 30000, maxBuffer: 65536 };
+      if (isSsh) {
+        const sshHost = this.eklenti?.ayar?.sshHost || process.env.DUGERIOR_SSH_HOST || "";
+        const sshPython = this.eklenti?.ayar?.sshPython || "";
+        opts.env = { ...process.env, DUGERIOR_SSH_HOST: sshHost, ...(sshPython ? { DUGERIOR_SSH_PYTHON: sshPython } : {}) };
+      }
+      this.child = execFile(python, ["-I","-B",script,"--plot"], opts, (err,out,stderr) => {
         this.child=null;
         if (err) {
           if (isExperiment) { result=null; readout.empty(); clearLinks(); draw(); }
           const msg = (stderr || "").trim().split("\n").pop();
-          return log.setText(msg || (err.killed ? (isCloud ? "Colab simulation timed out." : "Simulation timed out.") : "Simulation failed."));
+          return log.setText(msg || (err.killed ? (isSsh ? "SSH simulation timed out." : isCloud ? "Colab simulation timed out." : "Simulation timed out.") : "Simulation failed."));
         }
         try {
           const parsed = JSON.parse(out);
@@ -8249,8 +8257,8 @@ module.exports = class Dugerior extends Plugin {
   async ayarla(degisen) {
     Object.assign(this.ayar, degisen);
     if (PC) {
-      const { kaynak, kopru, python } = this.ayar;
-      this.app.saveLocalStorage("dugerior-connection", { kaynak, kopru, python });
+      const { kaynak, kopru, python, sshHost, sshPython } = this.ayar;
+      this.app.saveLocalStorage("dugerior-connection", { kaynak, kopru, python, sshHost, sshPython });
     }
     await this.saveData({ listeKuruldu: this.ayar.listeKuruldu });
     this.sonVeri = null;
@@ -8296,5 +8304,11 @@ var Ayarlar = class extends PluginSettingTab {
       }
       b.setDisabled(false);
     }));
+    if (PC) {
+      k.createEl("h3", { text: "Playground" });
+      k.createEl("p", { text: "Local runs automatically use your GPU (NVIDIA CUDA / Apple MPS) or CPU. Prefix a command with colab or colab gpu (official Google Colab CLI), or ssh to run on a remote GPU PC." });
+      metin("SSH GPU host", "Optional remote GPU host for ssh commands.", "sshHost", "user@gpu-pc");
+      metin("Remote Python", "Optional Python path on the SSH host.", "sshPython", "~/.dugerior/playground/bin/python");
+    }
   }
 };

@@ -59,6 +59,8 @@ async function verify() {
   Object.assign(plugin, { app: { loadLocalStorage() {}, workspace: { on() {} } }, manifest: { name: 'Dugerior' },
     loadData: async () => ({}), registerView: (k,v) => views.set(k,v), addRibbonIcon(icon) { icons.push(icon); }, addCommand() {}, addSettingTab() {}, registerEvent() {} });
   await plugin.onload();
+  assert.equal(plugin.ayar.sshHost, '');
+  assert.equal(plugin.ayar.sshPython, '');
   assert.deepEqual(icons, ['dugerior-planaria','box']);
   assert.match(registered.get(icons[0]), /fill-rule="evenodd"/);
   assert.equal(views.get('dugerior-harita')({}).getIcon(), icons[0]);
@@ -161,6 +163,7 @@ async function verify() {
       inputEl.onkeydown({ key: 'Enter', preventDefault() {} });
       assert.match(logText, /projectile/i);
       assert.match(logText, /colab gpu/i);
+      assert.match(logText, /\bssh\b/i);
       inputEl.value = 'save';
       inputEl.onkeydown({ key: 'Enter', preventDefault() {} });
       assert.equal(createdFiles.length, 1);

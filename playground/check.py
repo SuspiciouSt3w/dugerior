@@ -7,8 +7,11 @@ from experiment import (
     calculate,
     experiment,
     parse_colab_command,
+    parse_target,
     validate,
+    validate_ssh_config,
     _classify_colab_error,
+    _classify_ssh_error,
 )
 
 assert set(EXPERIMENTS) >= {"braking", "projectile"}
@@ -68,24 +71,60 @@ assert len(proj_note) < 640
 small_proj, _ = experiment("return projectile(15, 30, 4)", plot=True)
 assert len(small_proj["trajectories"]) == 4
 
+assert parse_target("return braking(4, 2, 1024)") == ("local", None, "return braking(4, 2, 1024)")
+assert parse_target("gpu return braking(4, 2, 1024)") == ("local", "gpu", "return braking(4, 2, 1024)")
+assert parse_target("CPU return projectile(20, 45, 1024)") == ("local", "cpu", "return projectile(20, 45, 1024)")
+assert parse_target("colab return braking(4, 2, 1024)") == ("colab", None, "return braking(4, 2, 1024)")
+assert parse_target("colab gpu return braking(4, 2, 1024)") == ("colab", "T4", "return braking(4, 2, 1024)")
+assert parse_target("colab gpu:L4 return projectile(20, 45, 1024)") == ("colab", "L4", "return projectile(20, 45, 1024)")
+assert parse_target("ssh return projectile(20, 45, 1024)") == ("ssh", None, "return projectile(20, 45, 1024)")
+
 assert parse_colab_command("return braking(4, 2, 1024)") == (False, None, "return braking(4, 2, 1024)")
 assert parse_colab_command("colab return braking(4, 2, 1024)") == (True, None, "return braking(4, 2, 1024)")
 assert parse_colab_command("colab gpu return braking(4, 2, 1024)") == (True, "T4", "return braking(4, 2, 1024)")
 assert parse_colab_command("colab gpu:t4 return projectile(20, 45, 1024)") == (True, "T4", "return projectile(20, 45, 1024)")
 assert parse_colab_command("colab gpu:L4 return projectile(20, 45, 1024)") == (True, "L4", "return projectile(20, 45, 1024)")
 assert parse_colab_command("COLAB GPU:a100 return projectile(20, 45, 1024)") == (True, "A100", "return projectile(20, 45, 1024)")
-for bad_colab in (
+for bad_target in (
     "colab",
     "colab gpu",
     "colab gpu: return braking(4, 2, 1024)",
     "colab gpu:H100 return braking(4, 2, 1024)",
     "colab gpu:v100 return projectile(20, 45, 1024)",
+    "gpu",
+    "cpu",
+    "ssh",
 ):
     try:
-        parse_colab_command(bad_colab)
+        parse_target(bad_target)
     except ValueError:
         continue
-    raise AssertionError(bad_colab)
+    raise AssertionError(bad_target)
+
+assert validate_ssh_config("user@gpu-pc.local", "~/.dugerior/playground/bin/python") == (
+    "user@gpu-pc.local",
+    "~/.dugerior/playground/bin/python",
+)
+assert validate_ssh_config("gpu-box", None) == ("gpu-box", "python3")
+for bad_host, bad_py in (
+    ("", "python3"),
+    ("-oProxyCommand=sh", "python3"),
+    ("user@host; rm -rf /", "python3"),
+    ("user@host with spaces", "python3"),
+    ("user@host", "python3; id"),
+    ("user@host", "$(whoami)"),
+    ("user@host", "python3 -c 'x'"),
+):
+    try:
+        validate_ssh_config(bad_host, bad_py)
+    except ValueError:
+        continue
+    raise AssertionError((bad_host, bad_py))
+
+assert "authentication failed" in _classify_ssh_error(255, "", "Permission denied (publickey).")
+assert "connection failed" in _classify_ssh_error(255, "", "ssh: Could not resolve hostname gpu-pc")
+assert "missing torch or lupa" in _classify_ssh_error(1, "", "ModuleNotFoundError: No module named 'torch'")
+assert "timed out" in _classify_ssh_error(255, "", "Connection timed out")
 
 here = Path(__file__).parent
 book = json.loads((here.parent / "colab" / "playground.ipynb").read_text())

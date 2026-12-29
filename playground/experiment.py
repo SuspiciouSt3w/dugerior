@@ -565,28 +565,108 @@ def calculate(code):
 COLAB_GPUS = frozenset({"T4", "L4", "A100"})
 _COLAB_START = re.compile(r"^colab(?:\s+|$)", re.ASCII | re.IGNORECASE)
 _COLAB_GPU_TOKEN = re.compile(r"^gpu(?::([^\s]*))?(?:\s+([\s\S]*))?$", re.ASCII | re.IGNORECASE)
+_LOCAL_ACCEL_START = re.compile(r"^(gpu|cpu)(?:\s+([\s\S]*))?$", re.ASCII | re.IGNORECASE)
+_SSH_START = re.compile(r"^ssh(?:\s+([\s\S]*))?$", re.ASCII | re.IGNORECASE)
+_SSH_HOST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._@:-]{0,127}$", re.ASCII)
+_SSH_PYTHON_RE = re.compile(r"^[A-Za-z0-9_./~-]{1,128}$", re.ASCII)
+
+
+def parse_target(text):
+    stripped = text.strip()
+    if _COLAB_START.match(stripped):
+        rest = stripped[5:].strip()
+        if not rest:
+            raise ValueError("Expected an experiment after colab")
+        gpu_match = _COLAB_GPU_TOKEN.match(rest)
+        if gpu_match:
+            variant, job = gpu_match.group(1), (gpu_match.group(2) or "").strip()
+            if variant is None:
+                gpu = "T4"
+            else:
+                gpu = variant.upper()
+                if gpu not in COLAB_GPUS:
+                    raise ValueError("Unsupported Colab GPU variant; use T4, L4, or A100")
+            if not job:
+                raise ValueError("Expected an experiment after colab gpu")
+            return "colab", gpu, job
+        return "colab", None, rest
+
+    ssh_match = _SSH_START.match(stripped)
+    if ssh_match:
+        job = (ssh_match.group(1) or "").strip()
+        if not job:
+            raise ValueError("Expected an experiment after ssh")
+        return "ssh", None, job
+
+    accel_match = _LOCAL_ACCEL_START.match(stripped)
+    if accel_match:
+        option = accel_match.group(1).lower()
+        job = (accel_match.group(2) or "").strip()
+        if not job:
+            raise ValueError(f"Expected an experiment after {option}")
+        return "local", option, job
+
+    return "local", None, stripped
 
 
 def parse_colab_command(text):
-    stripped = text.strip()
-    if not _COLAB_START.match(stripped):
-        return False, None, stripped
-    rest = stripped[5:].strip()
-    if not rest:
-        raise ValueError("Expected an experiment after colab")
-    gpu_match = _COLAB_GPU_TOKEN.match(rest)
-    if gpu_match:
-        variant, job = gpu_match.group(1), (gpu_match.group(2) or "").strip()
-        if variant is None:
-            gpu = "T4"
-        else:
-            gpu = variant.upper()
-            if gpu not in COLAB_GPUS:
-                raise ValueError("Unsupported Colab GPU variant; use T4, L4, or A100")
-        if not job:
-            raise ValueError("Expected an experiment after colab gpu")
-        return True, gpu, job
-    return True, None, rest
+    mode, option, job = parse_target(text)
+    if mode == "colab":
+        return True, option, job
+    return False, None, text.strip()
+
+
+def validate_ssh_config(host, remote_python=None):
+    host = (host or "").strip()
+    if not host:
+        raise ValueError("Set DUGERIOR_SSH_HOST to run experiments over SSH")
+    if not _SSH_HOST_RE.fullmatch(host):
+        raise ValueError("Invalid DUGERIOR_SSH_HOST; use hostname or user@host without spaces or shell characters")
+    py = (remote_python or "python3").strip()
+    if not _SSH_PYTHON_RE.fullmatch(py):
+        raise ValueError("Invalid DUGERIOR_SSH_PYTHON; use a simple executable name or path")
+    return host, py
+
+
+def _classify_ssh_error(returncode, stdout, stderr):
+    diag = ((stderr or "") + "\n" + (stdout or "")).lower()
+    if any(k in diag for k in ("permission denied", "publickey", "authentication failed", "host key verification failed")):
+        return "SSH authentication failed; check SSH key setup and known_hosts"
+    if any(k in diag for k in (
+        "could not resolve hostname", "name or service not known", "nodename nor servname",
+        "connection refused", "no route to host", "network is unreachable",
+    )):
+        return "SSH connection failed; check host reachability"
+    if any(k in diag for k in ("timed out", "timeout")):
+        return "SSH execution timed out; retry or run locally"
+    if any(k in diag for k in (
+        "no module named 'torch'", 'no module named "torch"',
+        "no module named 'lupa'", 'no module named "lupa"',
+    )):
+        return "Remote Python is missing torch or lupa; set DUGERIOR_SSH_PYTHON to the Playground venv"
+    if "command not found" in diag or "no such file or directory" in diag:
+        return "Remote Python not found; check DUGERIOR_SSH_PYTHON"
+    return f"SSH run failed (exit {returncode}); check remote host or run locally"
+
+
+def _parse_remote_payload(stdout, marker, export_flag, label):
+    stdout = stdout or ""
+    idx = stdout.rfind(marker)
+    if idx == -1:
+        raise RuntimeError(f"{label} finished without a valid result; retry or run locally")
+    try:
+        payload, _ = json.JSONDecoder().raw_decode(stdout[idx + len(marker):].lstrip())
+    except ValueError as exc:
+        raise RuntimeError(f"{label} returned malformed JSON result; retry or run locally") from exc
+    if (
+        not isinstance(payload, list)
+        or len(payload) != 2
+        or not isinstance(payload[0], dict)
+        or (payload[1] is not None and not isinstance(payload[1], str))
+        or (export_flag and payload[1] is None)
+    ):
+        raise RuntimeError(f"{label} returned unexpected result format")
+    return payload[0], payload[1]
 
 
 def _looks_like_experiment(text):
@@ -675,9 +755,9 @@ if __name__ == "__main__":
             raise ValueError("Expected return braking(...), return projectile(...), or a math expression")
 
         export_flag = save or plot or record
-        cloud, gpu, job = parse_colab_command(text)
+        mode, option, job = parse_target(text)
 
-        if not cloud and not _looks_like_experiment(job):
+        if mode == "local" and option is None and not _looks_like_experiment(job):
             if save or record:
                 raise ValueError("Math mode does not support --export, or --record")
             if not callable(globals().get("calculate")):
@@ -692,15 +772,9 @@ if __name__ == "__main__":
         else:
             spec, _ = _parse_experiment(job)
             export_file = f"{spec['name']}-run.md"
-            if cloud:
+            if mode in ("colab", "ssh"):
                 if save and os.path.exists(export_file):
                     raise FileExistsError(f"{export_file} already exists")
-                colab_bin = os.path.expanduser("~/.local/bin/colab")
-                if not (os.path.isfile(colab_bin) and os.access(colab_bin, os.X_OK)):
-                    colab_bin = shutil.which("colab")
-                if not colab_bin:
-                    raise RuntimeError("Colab CLI not found in ~/.local/bin/colab or PATH")
-
                 with open(__file__, "r", encoding="utf8") as src:
                     parts = src.read().split("\ndef calculate(", 1)
                 if len(parts) != 2:
@@ -709,67 +783,97 @@ if __name__ == "__main__":
                 prefix = "__EXPERIMENT_RESULT_"
                 nonce = secrets.token_hex(8)
                 marker = f"{prefix}{nonce}:"
-                remote_script = (
-                    parts[0].rstrip()
-                    + "\n\n"
-                    + "try:\n"
-                    + "    from lupa.lua54 import LuaRuntime as _LuaRuntime\n"
-                    + "except ImportError:\n"
-                    + "    import importlib as _importlib\n"
-                    + "    import subprocess as _subprocess\n"
-                    + "    _subprocess.check_call(\n"
-                    + '        [sys.executable, "-m", "pip", "install", "-q", "lupa==2.9"],\n'
-                    + "        stdout=_subprocess.DEVNULL,\n"
-                    + "    )\n"
-                    + "    _importlib.invalidate_caches()\n"
-                    + f"_data, _note = experiment({repr(job)}, export={export_flag!r}, plot={plot!r})\n"
-                    + f'print("\\n" + {prefix!r} + {nonce!r} + ":" + json.dumps([_data, _note]), flush=True)\n'
-                )
 
-                with tempfile.TemporaryDirectory() as tmpdir:
-                    script_path = os.path.join(tmpdir, "experiment_job.py")
-                    with open(script_path, "w", encoding="utf8") as tmp:
-                        tmp.write(remote_script)
-                    cmd = [colab_bin, "run", "--timeout", "140"]
-                    if gpu:
-                        cmd.extend(["--gpu", gpu])
-                    cmd.append(script_path)
+                if mode == "colab":
+                    colab_bin = os.path.expanduser("~/.local/bin/colab")
+                    if not (os.path.isfile(colab_bin) and os.access(colab_bin, os.X_OK)):
+                        colab_bin = shutil.which("colab")
+                    if not colab_bin:
+                        raise RuntimeError("Colab CLI not found in ~/.local/bin/colab or PATH")
+
+                    remote_script = (
+                        parts[0].rstrip()
+                        + "\n\n"
+                        + "try:\n"
+                        + "    from lupa.lua54 import LuaRuntime as _LuaRuntime\n"
+                        + "except ImportError:\n"
+                        + "    import importlib as _importlib\n"
+                        + "    import subprocess as _subprocess\n"
+                        + "    _subprocess.check_call(\n"
+                        + '        [sys.executable, "-m", "pip", "install", "-q", "lupa==2.9"],\n'
+                        + "        stdout=_subprocess.DEVNULL,\n"
+                        + "    )\n"
+                        + "    _importlib.invalidate_caches()\n"
+                        + f"_data, _note = experiment({repr(job)}, export={export_flag!r}, plot={plot!r})\n"
+                        + f'print("\\n" + {prefix!r} + {nonce!r} + ":" + json.dumps([_data, _note]), flush=True)\n'
+                    )
+
+                    with tempfile.TemporaryDirectory() as tmpdir:
+                        script_path = os.path.join(tmpdir, "experiment_job.py")
+                        with open(script_path, "w", encoding="utf8") as tmp:
+                            tmp.write(remote_script)
+                        cmd = [colab_bin, "run", "--timeout", "140"]
+                        if option:
+                            cmd.extend(["--gpu", option])
+                        cmd.append(script_path)
+                        try:
+                            proc = subprocess.run(
+                                cmd,
+                                capture_output=True,
+                                text=True,
+                                env=_colab_env(),
+                                timeout=260,
+                                check=False,
+                            )
+                        except subprocess.TimeoutExpired as exc:
+                            raise RuntimeError("Colab run timed out after 260s; retry or run locally") from exc
+                        except OSError as exc:
+                            raise RuntimeError("Failed to launch colab CLI; check installation and permissions") from exc
+
+                    if proc.returncode != 0:
+                        raise RuntimeError(_classify_colab_error(proc.returncode, proc.stdout, proc.stderr))
+                    data, note = _parse_remote_payload(proc.stdout, marker, export_flag, "Colab")
+                else:
+                    host, remote_python = validate_ssh_config(
+                        os.environ.get("DUGERIOR_SSH_HOST"),
+                        os.environ.get("DUGERIOR_SSH_PYTHON"),
+                    )
+                    remote_script = (
+                        parts[0].rstrip()
+                        + "\n\n"
+                        + f"_data, _note = experiment({repr(job)}, export={export_flag!r}, plot={plot!r})\n"
+                        + f'print("\\n" + {prefix!r} + {nonce!r} + ":" + json.dumps([_data, _note]), flush=True)\n'
+                    )
                     try:
                         proc = subprocess.run(
-                            cmd,
+                            ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", host, remote_python, "-I", "-B", "-"],
+                            input=remote_script,
                             capture_output=True,
                             text=True,
-                            env=_colab_env(),
-                            timeout=260,
+                            timeout=180,
                             check=False,
                         )
                     except subprocess.TimeoutExpired as exc:
-                        raise RuntimeError("Colab run timed out after 260s; retry or run locally") from exc
+                        raise RuntimeError("SSH run timed out after 180s; retry or run locally") from exc
                     except OSError as exc:
-                        raise RuntimeError("Failed to launch colab CLI; check installation and permissions") from exc
+                        raise RuntimeError("Failed to launch ssh; check installation and permissions") from exc
 
-                if proc.returncode != 0:
-                    raise RuntimeError(_classify_colab_error(proc.returncode, proc.stdout, proc.stderr))
-
-                stdout = proc.stdout or ""
-                idx = stdout.rfind(marker)
-                if idx == -1:
-                    raise RuntimeError("Colab finished without a valid result; retry or run locally")
-                try:
-                    payload, _ = json.JSONDecoder().raw_decode(stdout[idx + len(marker):].lstrip())
-                except ValueError as exc:
-                    raise RuntimeError("Colab returned malformed JSON result; retry or run locally") from exc
-                if (
-                    not isinstance(payload, list)
-                    or len(payload) != 2
-                    or not isinstance(payload[0], dict)
-                    or (payload[1] is not None and not isinstance(payload[1], str))
-                    or (export_flag and payload[1] is None)
-                ):
-                    raise RuntimeError("Colab returned unexpected result format")
-                data, note = payload
+                    if proc.returncode != 0:
+                        raise RuntimeError(_classify_ssh_error(proc.returncode, proc.stdout, proc.stderr))
+                    data, note = _parse_remote_payload(proc.stdout, marker, export_flag, "SSH")
             else:
-                data, note = experiment(job, export=export_flag, plot=plot)
+                local_device = None
+                if option == "cpu":
+                    local_device = "cpu"
+                elif option == "gpu":
+                    import torch
+                    if torch.cuda.is_available():
+                        local_device = "cuda"
+                    elif torch.backends.mps.is_available():
+                        local_device = "mps"
+                    else:
+                        raise ValueError("No local GPU (CUDA or MPS) is available; use cpu, colab, or ssh")
+                data, note = experiment(job, device=local_device, export=export_flag, plot=plot)
 
             if plot or record:
                 data["markdown"] = note

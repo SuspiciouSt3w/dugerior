@@ -108,7 +108,7 @@ const TOOLS = {
     ['lua'],
     0,
   ],
-  memory_playground: ['Run a bounded synthetic physics simulation (return braking(speed, limit, samples) or return projectile(speed, angle_deg, samples)) or local numeric Lua. Prefix an experiment with colab (CPU), colab gpu (T4), or colab gpu:T4|L4|A100 when DUGERIOR_COLAB=1. Does not write notes.', { lua: { type: 'string', maxLength: 512 } }, ['lua'], 1],
+  memory_playground: ['Run a bounded synthetic physics simulation (return braking(speed, limit, samples) or return projectile(speed, angle_deg, samples)) or local numeric Lua. Local runs auto-use GPU (cuda/mps) or cpu (or prefix gpu/cpu). Prefix with colab / colab gpu[:T4|L4|A100] (DUGERIOR_COLAB=1) or ssh (DUGERIOR_SSH=1 + DUGERIOR_SSH_HOST). Does not write notes.', { lua: { type: 'string', maxLength: 512 } }, ['lua'], 1],
   memory_brief: ['Scan up to 20 notes with their compact Lua cards and status without loading note bodies. Use before memory_read to save tokens.', { group: { type: 'string', enum: GROUPS }, offset: OFFSET }, [], 1],
   memory_card: ['Add or update the compact Lua summary card on an existing note without touching its body or frontmatter.', {
     note: NOTE,
@@ -216,9 +216,13 @@ function call(tool, args = {}) {
     if (a.lua.length > 512) throw new Fail('Lua job too long.');
     const lua = a.lua.trim();
     const isCloud = /^colab(?:\s+gpu(?::(?:t4|l4|a100))?)?\s+/i.test(lua);
+    const isSsh = /^ssh\s+/i.test(lua);
     if (isCloud && process.env.DUGERIOR_COLAB !== '1') throw new Fail('Set DUGERIOR_COLAB=1 to enable Colab for AI tools.');
+    if (isSsh && (process.env.DUGERIOR_SSH !== '1' || !process.env.DUGERIOR_SSH_HOST?.trim())) {
+      throw new Fail('Set DUGERIOR_SSH=1 and DUGERIOR_SSH_HOST to enable SSH GPU execution.');
+    }
     const r = spawnSync(python, ['-I', '-B', path.join(__dirname, 'playground', 'experiment.py'), ...(tool === 'memory_record' ? ['--record'] : [])], {
-      input: lua, encoding: 'utf8', timeout: isCloud ? 290000 : 30000, maxBuffer: 65536
+      input: lua, encoding: 'utf8', timeout: isCloud ? 290000 : isSsh ? 200000 : 30000, maxBuffer: 65536
     });
     if (r.error || r.status !== 0) throw new Fail(r.error?.message || (r.stderr || '').trim().split('\n').pop() || 'Simulation failed.');
     const result = JSON.parse(r.stdout);
