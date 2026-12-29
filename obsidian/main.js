@@ -7543,7 +7543,20 @@ class PlaygroundView extends Sekme {
     };
   }
 }
+// Obsidian custom icons use a 100 × 100 viewBox. The eyes are transparent.
+const MAP_ICON = "dugerior-planaria";
+const MAP_SVG = `
+<g fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round">
+  <path d="M31 43C11 55 1 68 6 75C12 84 39 77 62 65S100 38 94 31C91 27 85 26 76 28"/>
+</g>
+<path fill="currentColor" stroke="none" fill-rule="evenodd" d="
+  M49 5C39 5 30 16 24 28Q21 35 31 34Q41 32 40 40C39 49 36 54 39 65L59 56C55 46 65 40 63 34Q81 38 74 26C67 14 59 5 49 5Z
+  M36 23a5 5 0 1 0 10 0a5 5 0 1 0 -10 0Z
+  M53 23a5 5 0 1 0 10 0a5 5 0 1 0 -10 0Z
+  M48 80L65 72Q66 88 43 96Q52 86 48 80Z"/>
+<circle cx="83" cy="50" r="8" fill="currentColor" stroke="none"/>`;
 var HaritaSekmesi = class extends Sekme {
+  getIcon() { return MAP_ICON; }
   getViewType() {
     return TUR.harita;
   }
@@ -7866,7 +7879,8 @@ module.exports = class Dugerior extends Plugin {
     this.registerView(TUR.alan, (l) => new AlanSekmesi(l, this));
     this.registerView(TUR.liste, (l) => new ListeSekmesi(l, this));
     // Leave the current layout intact until the user opens a Dugerior view.
-    this.addRibbonIcon("orbit", `${this.manifest.name}: memory map`, () => this.ac(TUR.harita));
+    require("obsidian").addIcon(MAP_ICON, MAP_SVG);
+    this.addRibbonIcon(MAP_ICON, `${this.manifest.name}: memory map`, () => this.ac(TUR.harita));
     this.addCommand({ id: "harita", name: "Open memory map", callback: () => this.ac(TUR.harita) });
     this.addCommand({ id: "liste", name: "Browse experiences", callback: () => this.listeAc(true) });
     this.addCommand({ id: "bulgular", name: "Open findings", callback: () => this.ac(TUR.bulgu) });

@@ -42,7 +42,8 @@ async function verify() {
   assert.equal(fs.readFileSync(enabled, 'utf8'), '["other"]');
   assert.equal(fs.readFileSync(path.join(dir, 'data.json'), 'utf8'), '{}');
   const modulePath = path.join(dir, 'main.js');
-  const stub = { Plugin: class {}, ItemView: class {}, PluginSettingTab: class {}, Platform: { isDesktopApp: true } };
+  const registered = new Map();
+  const stub = { addIcon: (id, svg) => registered.set(id,svg), Plugin: class {}, ItemView: class {}, PluginSettingTab: class {}, Platform: { isDesktopApp: true } };
   const mod = {};
   new Function('require', 'module', fs.readFileSync(modulePath, 'utf8'))(id => id === 'obsidian' ? stub : require(id), mod);
   const plugin = new mod.exports();
@@ -50,7 +51,9 @@ async function verify() {
   Object.assign(plugin, { app: { loadLocalStorage() {}, workspace: { on() {} } }, manifest: { name: 'Dugerior' },
     loadData: async () => ({}), registerView: (k,v) => views.set(k,v), addRibbonIcon(icon) { icons.push(icon); }, addCommand() {}, addSettingTab() {}, registerEvent() {} });
   await plugin.onload();
-  assert.deepEqual(icons, ['orbit','box']);
+  assert.deepEqual(icons, ['dugerior-planaria','box']);
+  assert.match(registered.get(icons[0]), /fill-rule="evenodd"/);
+  assert.equal(views.get('dugerior-harita')({}).getIcon(), icons[0]);
   assert.equal(views.get('dugerior-play')({}).getIcon(), 'box');
   const source = plugin.kaynak;
   const map = await source.harita(await source.noktalar());
