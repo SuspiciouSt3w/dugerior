@@ -7449,10 +7449,10 @@ function haritaCiz(alan, veri, notAc, info) {
     svg.append(el);
     return el;
   };
-  const ucSol = uc("← −Speed", "start");
-  const ucSag = uc("+Speed →", "end");
-  const ucUst = uc("↑ +Success", "middle");
-  const ucAlt = uc("↓ −Success", "middle");
+  const ucSol = uc("← Speed", "start");
+  const ucSag = uc("Speed →", "end");
+  const ucUst = uc("↑ Success", "middle");
+  const ucAlt = uc("↓ Success", "middle");
   const notYollari = notlar.map(() => []), daireler = [], etiketler = [];
   for (const c of cizgiler) {
     c.el = svgEl("line", { class: c.tur === "≠" ? "bag zit" : c.tur === "≈" ? "bag partial" :
@@ -7941,7 +7941,18 @@ class PlaygroundView extends Sekme {
     const log = terminal.createEl("pre", { attr: { "aria-live": "polite" } });
     const line = terminal.createDiv();
     line.createSpan({ text: "lua ›" });
-    const input = line.createEl("input", { attr: { placeholder: "return braking(4, 2, 1024)", "aria-label": "Lua job", spellcheck: "false", maxlength: "512" } });
+    const input = line.createEl("textarea", { attr: { rows: "1", placeholder: "return braking(4, 2, 1024)", "aria-label": "Lua job", spellcheck: "false", maxlength: "16384" } });
+    const resizeInput = () => {
+      if (!input.style) return;
+      input.style.height = "auto";
+      let lh = 18;
+      try { lh = parseFloat(getComputedStyle(input).lineHeight) || 18; } catch {}
+      const maxH = lh * 8;
+      const h = input.scrollHeight || lh;
+      input.style.height = Math.min(h, maxH) + "px";
+      input.style.overflowY = h > maxH ? "auto" : "hidden";
+    };
+    input.oninput = resizeInput;
     let angle = -.48, pitch = Math.asin(.56), zoom = 1, panX = 0, panY = 0, last, result, drag;
     const pointers = new Map();
     const draw = () => {
@@ -8211,7 +8222,7 @@ class PlaygroundView extends Sekme {
       if (code === "stop") { input.value=""; if (!stopJob()) log.setText("Nothing running."); return; }
       if (this.child) return;
       if (code === "clear") { result=null; input.value=""; log.setText(""); readout.empty(); clearLinks(); draw(); return; }
-      if (code === "help") return log.setText("return braking(speed, limit, samples)  ·  return projectile(speed, angle, samples)  ·  gpu / cpu / colab / colab gpu / ssh return ...  ·  local v=4; return v^2  ·  ↑ recall  ·  linux  ·  save to active source / save vault  ·  clear  ·  drag/shift+mid orbit · mid/right/shift+drag pan · scroll zoom · Esc/stop cancel · dblclick reset");
+      if (code === "help") return log.setText("return braking(speed, limit, samples)  ·  return projectile(speed, angle, samples)  ·  gpu / cpu / colab / colab gpu / ssh return ...  ·  local v=4; return v^2  ·  print(...)  ·  Shift+Enter newline  ·  ↑ recall  ·  linux  ·  save to active source / save vault  ·  clear  ·  drag/shift+mid orbit · mid/right/shift+drag pan · scroll zoom · Esc/stop cancel · dblclick reset");
       if (code === "save" || code === "save vault") {
         if (!result?.markdown) return log.setText("Run a simulation first.");
         const exp = typeof result.experiment === "string" && /^[a-z0-9_-]+$/i.test(result.experiment) ? result.experiment : "braking";
@@ -8236,7 +8247,7 @@ class PlaygroundView extends Sekme {
         return;
       }
       if (!PC) return log.setText("Local simulation requires desktop.");
-      if (code.length > 512) return log.setText("Input exceeds 512 characters.");
+      if (code.length > 16384) return log.setText("Input exceeds 16384 characters.");
       const home = path.join(os.homedir(), ".dugerior");
       const python = process.env.DUGERIOR_PYTHON || path.join(home,"playground","bin","python");
       const script = path.join(home,"app","playground","experiment.py");
@@ -8265,6 +8276,10 @@ class PlaygroundView extends Sekme {
         }
         try {
           const parsed = JSON.parse(out);
+          if (parsed && typeof parsed.output === "string") {
+            log.setText(parsed.output);
+            return;
+          }
           if (parsed && typeof parsed.value === "number") {
             log.setText(code+"  =  "+parsed.value);
             return;
@@ -8285,12 +8300,13 @@ class PlaygroundView extends Sekme {
     this.runJob = runJob;
     input.onkeydown = e => {
       if (e.key === "Escape") { if (stopJob()) e.preventDefault(); return; }
-      if (e.key === "ArrowUp" && last) { input.value=last; e.preventDefault(); }
-      if (e.key !== "Enter") return;
+      if (e.key === "ArrowUp" && last && !input.value) { input.value=last; resizeInput(); e.preventDefault(); return; }
+      if (e.key !== "Enter" || e.shiftKey) return;
       e.preventDefault();
-      if (input.value.trim() === "stop") { input.value=""; if (!stopJob()) log.setText("Nothing running."); return; }
+      if (input.value.trim() === "stop") { input.value=""; resizeInput(); if (!stopJob()) log.setText("Nothing running."); return; }
       if (this.child) return;
       runJob(input.value);
+      resizeInput();
     };
   }
 }

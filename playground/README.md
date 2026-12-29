@@ -30,3 +30,7 @@ node ../cli.js play 'return projectile(20, 45, 1024)'
 `memory_playground` returns JSON metrics without writing files. `memory_record` (CLI `record`) saves a compact `lua dugerior` Markdown card (`summary`, `condition`, `result`, numeric metrics, and `rerun`) in a new `run-*` note via the C engine, and optionally appends a plain `[[link]]` or `Brain-Eq: =|≈|≠ [[link]]` relation. Before running a paid Colab GPU job, agents should check `memory_brief` for an existing card with the same `rerun` command.
 
 For standalone notebook runs, open [colab/playground.ipynb](../colab/playground.ipynb). Regenerate it with `python3 notebook.py` after updating `experiment.py`.
+
+## Local Lua Sandbox
+
+Use `Shift+Enter` for multi-line input and run scripts in the local Lua sandbox (`--plot` mode). Local Lua input supports up to 16384 characters and executes with no file or system access. Remote execution remains unchanged.

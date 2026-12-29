@@ -49,6 +49,16 @@ async function verify() {
   }
   assert.match(css, /\.nokta\.unscored\s*\{[^}]*fill: var\(--zemin\);[^}]*stroke:/);
   assert.match(css, /\.dugerior-alan \.uc\s*\{[^}]*font-family:\s*var\(--font-monospace\)/);
+  assert.match(css, /\.dugerior-alan \.uc\s*\{[^}]*font-size:\s*13px/);
+  assert.match(css, /\.dugerior-alan \.uc\s*\{[^}]*font-weight:\s*700/);
+  {
+    const mainSrc = require('fs').readFileSync(require('path').join(__dirname, '..', 'obsidian', 'main.js'), 'utf8');
+    assert.ok(mainSrc.includes('uc("← Speed", "start")'));
+    assert.ok(mainSrc.includes('uc("Speed →", "end")'));
+    assert.ok(mainSrc.includes('uc("↑ Success", "middle")'));
+    assert.ok(mainSrc.includes('uc("↓ Success", "middle")'));
+    assert.ok(!mainSrc.includes('−Speed') && !mainSrc.includes('+Speed') && !mainSrc.includes('+Success') && !mainSrc.includes('−Success'));
+  }
   const modulePath = path.join(dir, 'main.js');
   const registered = new Map();
   const commands = new Map();
@@ -103,7 +113,7 @@ async function verify() {
           createEl(childTag, o) {
             const c = makeEl(childTag, o);
             if (childTag === 'canvas') canvasEl = c;
-            if (childTag === 'input') inputEl = c;
+            if (childTag === 'textarea') inputEl = c;
             if (opts?.cls === 'dg-links' && childTag === 'button') { c.text = o?.text; linkButtons.push(c); }
             return c;
           },

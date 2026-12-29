@@ -735,6 +735,56 @@ def _classify_colab_error(returncode, stdout, stderr):
     return f"Colab run failed (exit {returncode}); check colab CLI or run locally"
 
 
+def terminal_lua(source):
+    if not isinstance(source, str):
+        raise ValueError("source must be a string")
+    from lupa.lua54 import LuaRuntime
+    runner = r"""function(src)
+  local load, sethook, pack, concat = load, debug.sethook, table.pack, table.concat
+  local tostring, type, next, huge = tostring, type, next, math.huge
+  local function copy(t) local r = {}; for k, v in next, t do r[k] = v end; return r end
+  local out, bytes, cap, printed = {}, 0, 8192, false
+  local function emit(s)
+    if bytes >= cap then return end
+    if #out > 0 then s = "\n" .. s end
+    local rem = cap - bytes
+    if #s > rem then
+      while rem > 0 and s:byte(rem + 1) >= 128 and s:byte(rem + 1) < 192 do rem = rem - 1 end
+      s, bytes = s:sub(1, rem), cap
+    else
+      bytes = bytes + #s
+    end
+    out[#out + 1] = s
+  end
+  local function fmt(n, t) local p = {}; for i = 1, n do p[i] = tostring(t[i]) end; return concat(p, "\t") end
+  local env = {
+    math = copy(math), string = copy(string), table = copy(table), utf8 = copy(utf8),
+    pairs = pairs, next = next, ipairs = ipairs, type = type,
+    tonumber = tonumber, tostring = tostring, assert = assert, error = error, select = select,
+    print = function(...) printed = true; if bytes < cap then local t = pack(...); emit(fmt(t.n, t)) end end,
+  }
+  local fn, err = load("return \n" .. src, "=lua", "t", env)
+  if not fn then fn, err = load(src, "=lua", "t", env) end
+  if not fn then error(err, 0) end
+  sethook(function() error("instruction limit exceeded", 0) end, "", 500000)
+  local res = pack(fn())
+  sethook()
+  if not printed and res.n == 1 and type(res[1]) == "number" and res[1] == res[1] and res[1] ~= huge and res[1] ~= -huge then
+    return true, res[1]
+  end
+  if res.n > 0 then emit(fmt(res.n, res)) end
+  return false, concat(out)
+end"""
+    try:
+        lua = LuaRuntime(register_eval=False, register_builtins=False, max_memory=8388608, unpack_returned_tuples=True)
+        is_num, payload = lua.eval(runner)(source)
+    except Exception as exc:
+        raise ValueError(str(exc)) from exc
+    if is_num and isinstance(payload, (int, float)) and not isinstance(payload, bool) and math.isfinite(payload):
+        return {"value": payload}
+    return {"output": payload}
+
+
 if __name__ == "__main__":
     import os
     import secrets
@@ -750,9 +800,10 @@ if __name__ == "__main__":
         if args and not (save or plot or record):
             raise ValueError("Use no flags or one of --export, --plot, --record")
 
-        raw = sys.stdin.read(513)
-        if len(raw) > 512:
-            raise ValueError("Input must be <= 512 characters")
+        max_chars = 16384 if plot else 512
+        raw = sys.stdin.read(max_chars + 1)
+        if len(raw) > max_chars:
+            raise ValueError(f"Input must be <= {max_chars} characters")
         text = raw.strip()
         if not text:
             raise ValueError("Expected return braking(...), return projectile(...), or a math expression")
@@ -761,6 +812,9 @@ if __name__ == "__main__":
         mode, option, job = parse_target(text)
 
         if mode == "local" and option is None and not _looks_like_experiment(job):
+            if plot:
+                print(json.dumps(terminal_lua(job)))
+                sys.exit(0)
             if save or record:
                 raise ValueError("Math mode does not support --export, or --record")
             if not callable(globals().get("calculate")):
