@@ -6972,7 +6972,7 @@ function haritaCiz(alan, veri, notAc, info) {
   alan.append(svg);
   const hasSpeed = notlar.some(n => sayiMi(n.puan.hiz)), hasSuccess = notlar.some(n => sayiMi(n.puan.basari));
   if (hasSpeed || hasSuccess) alan.createDiv({ cls: "dugerior-axis-key",
-    text: [hasSuccess && "→ Success", hasSpeed && "↑ Speed"].filter(Boolean).join("    ") });
+    text: [hasSuccess && "← −Success   +Success →", hasSpeed && "↑ +Speed   ↓ −Speed"].filter(Boolean).join("\n") });
   const notYollari = notlar.map(() => []), daireler = [], etiketler = [];
   for (const c of cizgiler) {
     c.el = svgEl("line", { class: c.tur === "≠" ? "bag zit" : c.tur === "≈" ? "bag partial" :
@@ -7105,7 +7105,7 @@ function haritaCiz(alan, veri, notAc, info) {
     }
     const punto = sik(10.5 + 1.2 * Math.log(z), 10, 13.5), gs = new Set(gor), cakis = (a) => kutu.some((b) => b[4] !== a[4] && a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1]);
     svg.style.setProperty("--punto", punto + "px");
-    const acikAna = sik((z - 0.6) / 0.3, 0, 1), acikDiger = sik((z - 0.7) / 0.25, 0, 1), one = [ustunde, secili].filter((i) => i >= 0);
+    const acikAna = sik((z - 0.85) / 0.35, 0, 1), acikDiger = sik((z - 1.15) / 0.35, 0, 1), one = [ustunde, secili].filter((i) => i >= 0);
     const yakin = new Set(secili >= 0 ? komsular[secili].keys() : []);
     let degisen = false;
     for (const i of etiketSirasi) {
@@ -7120,16 +7120,18 @@ function haritaCiz(alan, veri, notAc, info) {
       const h = a ? sf : 0;
       if (Math.abs(h - adOp[i]) < 0.02) adOp[i] = h;
       else {
-        adOp[i] += (h - adOp[i]) * ac2;
+        const step = h < adOp[i] ? Math.min(1, ac2 * 2.2) : ac2;
+        adOp[i] += (h - adOp[i]) * step;
         degisen = true;
       }
       el.classList.toggle("acik", !!a);
       el.classList.toggle("odak", odak);
-      el.style.display = adOp[i] > 0.01 && gs.has(i) ? "" : "none";
+      const visible = adOp[i] > 0.01 && gs.has(i);
+      el.style.display = visible ? "" : "none";
       el.setAttribute("fill-opacity", adOp[i].toFixed(2));
-      if (a) {
-        el.setAttribute("x", ((a[0] + a[2]) / 2).toFixed(1));
-        el.setAttribute("y", (a[1] + punto * 0.85).toFixed(1));
+      if (visible) {
+        el.setAttribute("x", ex(i).toFixed(1));
+        el.setAttribute("y", (ey(i) + R(i) + 3 + punto * 0.85).toFixed(1));
       }
     }
     const ust = one[0] >= 0 ? etiketler[one[0]] : null;
@@ -7438,6 +7440,7 @@ class PlaygroundView extends Sekme {
     const stage = root.createDiv({ cls: "dg-stage" });
     const canvas = stage.createEl("canvas", { attr: { "aria-label": "Experiment viewport" } });
     const readout = stage.createDiv({ cls: "dg-readout" });
+    const links = stage.createDiv({ cls: "dg-links" });
     const terminal = root.createDiv({ cls: "dg-terminal" });
     const log = terminal.createEl("pre", { attr: { "aria-live": "polite" } });
     const line = terminal.createDiv();
@@ -7447,15 +7450,16 @@ class PlaygroundView extends Sekme {
     const pointers = new Map();
     const draw = () => {
       const w = stage.clientWidth, h = stage.clientHeight, d = Math.min(window.devicePixelRatio || 1, 2);
+      if (!w || !h) return;
       canvas.width = w*d; canvas.height = h*d;
       const c = canvas.getContext("2d");
       c.scale(d,d);
       c.translate(w/2,h/2);
       const scale = Math.min(w,h*1.5)*zoom/13, a = Math.cos(angle), b = Math.sin(angle), sp = Math.sin(pitch), cp = Math.cos(pitch);
-      const xy = (x,y) => [panX+scale*(x*a-y*b),panY+scale*sp*(x*b+y*a)];
+      const xy = (x,y,z=0) => [panX+scale*(x*a-y*b),panY+scale*(sp*(x*b+y*a)-cp*z)];
       const stroke = (x,y,u,v,color,width=1) => {
         c.beginPath(); c.strokeStyle = color; c.lineWidth = width;
-        c.moveTo(...xy(x,y)); c.lineTo(...xy(u,v)); c.stroke();
+        c.moveTo(...xy(x,y,0)); c.lineTo(...xy(u,v,0)); c.stroke();
       };
       for (let i=-80; i<=80; i++) {
         const ink = i%5 ? "#889bad19" : "#889bad35";
@@ -7489,17 +7493,53 @@ class PlaygroundView extends Sekme {
         c.restore();
       };
       if (!result) return compass();
-      const max = Math.max(result.limit_m,...result.distances.flat());
-      const x = m => m/max*9-4.5;
-      stroke(x(0),-3,x(0),3,"#afbecb",1.5);
-      stroke(x(result.limit_m),-3,x(result.limit_m),3,"#ffbf69",2);
-      for (const [group,values] of result.distances.entries()) {
-        const color = group ? "#57dec4" : "#b19aff";
-        values.forEach((distance,i) => {
-          const y = (group ? .5 : -2.5) + 2*(i+.5)/values.length;
-          stroke(x(0),y,x(distance),y,color+"40",1.5);
-          c.beginPath(); c.arc(...xy(x(distance),y),2.3,0,2*Math.PI); c.fillStyle=color; c.fill();
-        });
+      if (result.experiment === "projectile" && Array.isArray(result.trajectories)) {
+        const curves = result.trajectories.filter(pts => Array.isArray(pts) && pts.length);
+        if (curves.length) {
+          const flat = curves.flat();
+          const maxX = Math.max(result.max_range_m || 0, ...flat.map(p => p[0] || 0), 1e-6);
+          const maxZ = Math.max(result.max_height_m || 0, ...flat.map(p => p[1] || 0), 1e-6);
+          const unit = Math.max(maxX / 9, maxZ / 4.5);
+          const px = xm => (xm - maxX / 2) / unit;
+          const pz = zm => zm / unit;
+          const n = curves.length;
+          const lerpColor = t => {
+            const r = Math.round(87 + (177 - 87) * t);
+            const g = Math.round(222 + (154 - 222) * t);
+            const bl = Math.round(196 + (255 - 196) * t);
+            return "#" + ((1 << 24) | (r << 16) | (g << 8) | bl).toString(16).slice(1);
+          };
+          stroke(px(0), -2.6, px(0), 2.6, "#afbecb", 1.5);
+          curves.forEach((pts, i) => {
+            const y = n > 1 ? -2.2 + 4.4 * i / (n - 1) : 0;
+            const color = lerpColor(n > 1 ? i / (n - 1) : 0);
+            const startX = pts[0][0] || 0;
+            const endX = pts[pts.length - 1][0] || 0;
+            stroke(px(startX), y, px(endX), y, color + "35", 1.2);
+            c.beginPath(); c.arc(...xy(px(endX), y, 0), 2.3, 0, 2 * Math.PI); c.fillStyle = color; c.fill();
+            c.beginPath(); c.strokeStyle = color; c.lineWidth = 1.8;
+            pts.forEach(([xm, zm], j) => {
+              const [sx, sy] = xy(px(xm), y, pz(zm));
+              if (j === 0) c.moveTo(sx, sy); else c.lineTo(sx, sy);
+            });
+            c.stroke();
+          });
+        }
+        return compass();
+      }
+      if (result.experiment === "braking" || Array.isArray(result.distances)) {
+        const max = Math.max(result.limit_m, ...result.distances.flat());
+        const x = m => m / max * 9 - 4.5;
+        stroke(x(0), -3, x(0), 3, "#afbecb", 1.5);
+        stroke(x(result.limit_m), -3, x(result.limit_m), 3, "#ffbf69", 2);
+        for (const [group, values] of result.distances.entries()) {
+          const color = group ? "#57dec4" : "#b19aff";
+          values.forEach((distance, i) => {
+            const y = (group ? .5 : -2.5) + 2 * (i + .5) / values.length;
+            stroke(x(0), y, x(distance), y, color + "40", 1.5);
+            c.beginPath(); c.arc(...xy(x(distance), y, 0), 2.3, 0, 2 * Math.PI); c.fillStyle = color; c.fill();
+          });
+        }
       }
       compass();
     };
@@ -7527,7 +7567,7 @@ class PlaygroundView extends Sekme {
     };
     canvas.onpointerdown = e => {
       if (e.pointerType !== "touch" && e.button !== undefined && e.button !== 0 && e.button !== 1) return;
-      if (e.button === 1) e.preventDefault();
+      e.preventDefault?.();
       const mode = (e.button === 1 || e.shiftKey) ? "pan" : "orbit";
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, mode });
       try { canvas.setPointerCapture(e.pointerId); } catch {}
@@ -7537,6 +7577,7 @@ class PlaygroundView extends Sekme {
     canvas.onpointermove = e => {
       const p = pointers.get(e.pointerId);
       if (!p) return;
+      if (e.pointerType !== "touch" && e.buttons === 0) return endPointer(e);
       const dx = e.clientX - p.x, dy = e.clientY - p.y;
       p.x = e.clientX; p.y = e.clientY;
       if (pointers.size >= 2) {
@@ -7576,19 +7617,85 @@ class PlaygroundView extends Sekme {
       panX *= k; panY *= k; zoom = next;
       draw();
     };
-    this.observer = new ResizeObserver(draw);
-    this.observer.observe(stage);
-    input.onkeydown = e => {
-      if (e.key === "ArrowUp" && last) { input.value=last; e.preventDefault(); }
-      if (e.key !== "Enter" || this.child) return;
-      e.preventDefault();
-      const code = input.value.trim();
+    if (typeof ResizeObserver === "function") {
+      this.observer = new ResizeObserver(draw);
+      this.observer.observe(stage);
+    }
+    let linkSeq = 0;
+    const clearLinks = () => { linkSeq++; links.empty(); };
+    const refreshLinks = exp => {
+      const seq = ++linkSeq;
+      links.empty();
+      if (!exp || !this.eklenti?.veri) return;
+      let data;
+      try { data = this.eklenti.veri(false); } catch { return; }
+      if (!data?.harita) return;
+      Promise.all([data.harita, Promise.resolve(data.bulgular).catch(() => null)]).then(([graph, findings]) => {
+        if (seq !== linkSeq || !graph?.notlar) return;
+        const modelName = exp + "-model";
+        const prefix = exp + "-";
+        const matched = [];
+        const matchedIdx = new Set();
+        graph.notlar.forEach((n, idx) => {
+          if (n.ad === modelName || n.ad.startsWith(prefix) || n.ad.startsWith("run-")) {
+            matched.push(n.ad);
+            matchedIdx.add(idx);
+          }
+        });
+        if (!matched.length) return;
+        const counts = { "=": 0, "≈": 0, "≠": 0 };
+        for (const [a, b, mark] of graph.baglar || []) {
+          if ((matchedIdx.has(a) || matchedIdx.has(b)) && Object.hasOwn(counts, mark)) counts[mark]++;
+        }
+        const missing = (findings?.bosluk || []).filter(x => matched.includes(x.a) || matched.includes(x.b)).length;
+        links.empty();
+        const shown = matched.includes(modelName)
+          ? [modelName, ...matched.filter(n => n !== modelName).slice(0, 2)]
+          : matched.slice(0, 3);
+        for (const name of shown) {
+          const btn = links.createEl("button", { cls: "dg-link-btn", text: name });
+          btn.onclick = () => this.eklenti.info?.(name);
+        }
+        for (const [mark, cls] of [["=", "dg-badge"], ["≈", "dg-badge dg-badge-warn"], ["≠", "dg-badge dg-badge-err"]]) {
+          if (counts[mark]) links.createSpan({ cls, text: mark + " " + counts[mark] });
+        }
+        if (missing) links.createSpan({ cls: "dg-badge", text: "? " + missing });
+      }).catch(() => {});
+    };
+    const showResult = (parsed, code = "") => {
+      const isProjectile = !!(parsed && typeof parsed === "object" && parsed.experiment === "projectile" && Array.isArray(parsed.trajectories));
+      const isBraking = !!(parsed && typeof parsed === "object" && typeof parsed.samples_per_group === "number" && Array.isArray(parsed.distances));
+      if (!isProjectile && !isBraking) return false;
+      result = parsed;
+      readout.empty();
+      if (isProjectile) {
+        readout.createSpan({ text: "Range  " + result.min_range_m + "–" + result.max_range_m + " m" });
+        readout.createSpan({ text: "Peak  " + result.max_height_m + " m" });
+        readout.createSpan({ text: "Angle  " + result.angle_deg + "°" });
+        if (code) log.setText(code + "  ·  " + result.device + "  ·  synthetic projectile");
+      } else {
+        for (const [label, value] of [["Low", result.low_friction_pass], ["High", result.high_friction_pass]]) {
+          readout.createSpan({ text: label + " friction  " + value + "/" + result.samples_per_group });
+        }
+        readout.createSpan({ text: "Limit  " + result.limit_m + " m" });
+        if (code) log.setText(code + "  ·  " + result.device + "  ·  synthetic braking");
+      }
+      refreshLinks(isProjectile ? "projectile" : "braking");
+      draw();
+      return true;
+    };
+    this.setResult = showResult;
+    draw();
+    const runJob = raw => {
+      if (this.child) return;
+      const code = String(raw ?? "").trim();
       if (!code) return;
-      if (code === "clear") { result=null; input.value=""; log.setText(""); readout.empty(); draw(); return; }
-      if (code === "help") return log.setText("return braking(speed m/s, limit m, even samples)  ·  colab return braking(...)  ·  local v=4; return v^2  ·  ↑ recall  ·  save  ·  clear  ·  drag to orbit  ·  shift-drag to pan");
+      if (code === "clear") { result=null; input.value=""; log.setText(""); readout.empty(); clearLinks(); draw(); return; }
+      if (code === "help") return log.setText("return braking(speed, limit, samples)  ·  return projectile(speed, angle, samples)  ·  colab / colab gpu return ...  ·  local v=4; return v^2  ·  ↑ recall  ·  save  ·  clear  ·  drag to orbit  ·  shift-drag to pan");
       if (code === "save") {
         if (!result?.markdown) return log.setText("Run a simulation first.");
-        const file = "braking-" + Date.now() + ".md";
+        const exp = typeof result.experiment === "string" && /^[a-z0-9_-]+$/i.test(result.experiment) ? result.experiment : "braking";
+        const file = exp + "-" + Date.now() + ".md";
         input.value="";
         this.app.vault.create(file, result.markdown).then(() => log.setText("Saved in this vault · "+file), e=>log.setText(e.message));
         return;
@@ -7599,14 +7706,16 @@ class PlaygroundView extends Sekme {
       const python = process.env.DUGERIOR_PYTHON || path.join(home,"playground","bin","python");
       const script = path.join(home,"app","playground","experiment.py");
       if (!path.isAbsolute(python) || !fs.existsSync(python) || !fs.existsSync(script)) return log.setText("Install the optional Playground environment first.");
-      const isCloud = /^colab\s+(?!=)/i.test(code);
-      const isExperiment = isCloud || /\bbraking\b/i.test(code);
-      if (isExperiment) { result=null; readout.empty(); draw(); }
-      last=code; input.value=""; log.setText(code+(isCloud ? "  ·  running on Colab…" : "  ·  running…"));
+      const cloudMatch = /^colab(?:\s+(gpu(?::(?:t4|l4|a100))?))?\s+(?!=)/i.exec(code);
+      const isCloud = !!cloudMatch;
+      const isGpu = !!(cloudMatch && cloudMatch[1]);
+      const isExperiment = isCloud || /\b(braking|projectile)\b/i.test(code);
+      if (isExperiment) { result=null; readout.empty(); clearLinks(); draw(); }
+      last=code; input.value=""; log.setText(code+(isGpu ? "  ·  running on Colab GPU…" : isCloud ? "  ·  running on Colab…" : "  ·  running…"));
       this.child = execFile(python, ["-I","-B",script,"--plot"], {timeout:isCloud ? 290000 : 30000,maxBuffer:65536}, (err,out,stderr) => {
         this.child=null;
         if (err) {
-          if (isExperiment) { result=null; readout.empty(); draw(); }
+          if (isExperiment) { result=null; readout.empty(); clearLinks(); draw(); }
           const msg = (stderr || "").trim().split("\n").pop();
           return log.setText(msg || (err.killed ? (isCloud ? "Colab simulation timed out." : "Simulation timed out.") : "Simulation failed."));
         }
@@ -7616,25 +7725,24 @@ class PlaygroundView extends Sekme {
             log.setText(code+"  =  "+parsed.value);
             return;
           }
-          if (!parsed || typeof parsed !== "object" || typeof parsed.samples_per_group !== "number") {
-            if (isExperiment) { result=null; readout.empty(); draw(); }
+          if (!showResult(parsed, code)) {
+            if (isExperiment) { result=null; readout.empty(); clearLinks(); draw(); }
             return log.setText("Invalid simulation output.");
           }
-          result=parsed;
-          readout.empty();
-          for (const [label,value] of [["Low",result.low_friction_pass],["High",result.high_friction_pass]]) {
-            readout.createSpan({text:label+" friction  "+value+"/"+result.samples_per_group});
-          }
-          readout.createSpan({text:"Limit  "+result.limit_m+" m"});
-          log.setText(code+"  ·  "+result.device+"  ·  synthetic braking");
-          draw();
         } catch {
-          if (isExperiment) { result=null; readout.empty(); draw(); }
+          if (isExperiment) { result=null; readout.empty(); clearLinks(); draw(); }
           log.setText("Invalid simulation output.");
         }
       });
       this.child.stdin.on("error",()=>{});
       this.child.stdin.end(code);
+    };
+    this.runJob = runJob;
+    input.onkeydown = e => {
+      if (e.key === "ArrowUp" && last) { input.value=last; e.preventDefault(); }
+      if (e.key !== "Enter" || this.child) return;
+      e.preventDefault();
+      runJob(input.value);
     };
   }
 }
@@ -8058,12 +8166,13 @@ module.exports = class Dugerior extends Plugin {
       body.empty();
       const n = graph.notlar[i];
       body.createEl("p", { text: points[i][3] + " chunks · " + LINK_LABELS[n.relation] });
+      let card;
       if (PC && this.kaynak.ayar.kaynak === "klasor") {
         const home = path.join(os.homedir(), ".dugerior");
         const reader = path.join(home, "app", "card.js");
         if (fs.existsSync(reader)) {
           const { notes } = JSON.parse(fs.readFileSync(path.join(home, "config.json"), "utf8"));
-          const card = require(reader).readCard(notes, name);
+          card = require(reader).readCard(notes, name);
           if (card) for (const [key, value] of Object.entries(card)) {
             body.createEl("p", { text: key[0].toUpperCase() + key.slice(1).replaceAll("_"," ") + ": " + value });
           }
@@ -8076,6 +8185,13 @@ module.exports = class Dugerior extends Plugin {
         field.createEl("div", { text: value === null ? "Unscored" : String(value) });
       }
       body.createEl("button", { text: "Read full note" }).onclick = () => { modal.close(); this.notAc(name); };
+      if (typeof card?.rerun === "string" && card.rerun.trim()) {
+        body.createEl("button", { text: "Run in Playground" }).onclick = async () => {
+          modal.close();
+          await this.ac(TUR.play);
+          this.app.workspace.getLeavesOfType?.(TUR.play)?.[0]?.view?.runJob?.(card.rerun);
+        };
+      }
       const edges = graph.baglar.filter(([a, b]) => a === i || b === i);
       body.createEl("h4", { text: "Direct links (" + edges.length + ")" });
       if (!edges.length) body.createEl("p", { text: "No incoming or outgoing links. This note stands alone." });

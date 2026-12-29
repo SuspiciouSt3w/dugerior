@@ -1,62 +1,241 @@
 # SPDX-License-Identifier: Apache-2.0
 """AI sends a bounded Lua call. The host owns the accelerator and operations."""
 import json
+import math
 import re
 import sys
 
 NUMBER = r"(?:0|[1-9][0-9]{0,3})(?:[.][0-9]{1,4})?"
-CALL = re.compile(rf"return\s+braking\s*\(\s*({NUMBER})\s*,\s*({NUMBER})\s*,\s*([1-9][0-9]{{0,4}})\s*\)", re.ASCII)
+EXPERIMENTS = {}
 
 
-def validate(code):
-    match = CALL.fullmatch(code.strip()) if isinstance(code, str) and len(code) <= 128 else None
-    if not match:
-        raise ValueError("Expected return braking(speed, limit, samples)")
-    speed, limit, trials = map(float, match.groups())
+def _fmt_num(value):
+    if value == int(value):
+        return str(int(value))
+    return f"{value:.4f}".rstrip("0").rstrip(".")
+
+
+def register_experiment(name, *, pattern, validate_args, compute, build_plot, export_card):
+    if not re.fullmatch(r"[a-z][a-z0-9_]{0,31}", name, re.ASCII):
+        raise ValueError(f"Invalid experiment name: {name!r}")
+    EXPERIMENTS[name] = {
+        "name": name,
+        "pattern": pattern,
+        "validate": validate_args,
+        "compute": compute,
+        "plot": build_plot,
+        "export": export_card,
+    }
+
+
+def _validate_braking(speed_s, limit_s, trials_s):
+    speed, limit, trials = float(speed_s), float(limit_s), int(trials_s)
     if not (0 < speed <= 30 and 0 < limit <= 100 and 2 <= trials <= 65536 and trials % 2 == 0):
         raise ValueError("Use 0 < speed <= 30, 0 < limit <= 100, even samples 2..65536")
+    return speed, limit, trials
 
 
-def experiment(code, *, device=None, export=False, plot=False):
-    validate(code)
-    import torch
-    from lupa.lua54 import LuaRuntime
-    device = device or ("cuda" if torch.cuda.is_available() else
-                        "mps" if torch.backends.mps.is_available() else "cpu")
+def _compute_braking(torch, device, speed, limit, trials):
+    # Synthetic grid. Level surface, constant friction, no reaction time.
+    mu = torch.linspace(0.2, 0.9, trials, device=device, dtype=torch.float32)
+    stopping = speed**2 / (2 * 9.81 * mu)
+    low, high = (stopping <= limit).reshape(2, -1).sum(dim=1).tolist()
+    half = trials // 2
+    data = dict(
+        experiment="braking",
+        device=device,
+        speed_m_s=speed,
+        limit_m=limit,
+        samples_per_group=half,
+        low_friction_pass=low,
+        high_friction_pass=high,
+        model="synthetic mu=0.2..0.9",
+    )
+    return data, (stopping, half)
 
-    def braking(speed, limit, trials):
-        # Synthetic grid. Level surface, constant friction, no reaction time.
-        mu = torch.linspace(0.2, 0.9, trials, device=device, dtype=torch.float32)
-        stopping = speed**2 / (2 * 9.81 * mu)
-        low, high = (stopping <= limit).reshape(2, -1).sum(dim=1).tolist()
-        half = trials // 2
-        data = dict(device=device, speed_m_s=speed, limit_m=limit, samples_per_group=half,
-                    low_friction_pass=low, high_friction_pass=high, model="synthetic mu=0.2..0.9")
-        if plot:
-            step = max(1, (half + 63) // 64)
-            data["distances"] = stopping.reshape(2, half)[:, ::step].tolist()
-        if not export:
-            return data, None
-        # Only trusted Lua serializes the numeric snapshot. Never load Markdown as code.
-        fields = lua.eval("""function(v, limit, n, low, high)
-          return string.format([[
+
+def _plot_braking(data, state):
+    stopping, half = state
+    step = max(1, (half + 63) // 64)
+    data["distances"] = stopping.reshape(2, half)[:, ::step].tolist()
+
+
+def _export_braking(lua, torch, device, data):
+    # Only trusted Lua serializes the numeric snapshot. Never load Markdown as code.
+    rerun = f"return braking({_fmt_num(data['speed_m_s'])}, {_fmt_num(data['limit_m'])}, {data['samples_per_group'] * 2})"
+    fields = lua.eval("""function(v, limit, n, low, high, rerun)
+      return string.format([[
   speed_m_s = %.4f,
   limit_m = %.4f,
   samples_per_group = %d,
   low_friction_pass = %d,
   high_friction_pass = %d,
-]], v, limit, n, low, high)
-        end""")(speed, limit, half, low, high)
-        note = ('```lua dugerior\nreturn {\n  summary = "Simulated braking v1, mu=0.2..0.9",\n'
-                + fields + '}\n```\n\n[[braking-model]]\n\n'
-                f"PyTorch {torch.__version__}, {device}. Synthetic grid, no reaction time. "
-                "Distance = v² / (2 × 9.81 × mu). First half is low friction.\n")
-        return data, note
+  rerun = %q,
+]], v, limit, n, low, high, rerun)
+    end""")(
+        data["speed_m_s"],
+        data["limit_m"],
+        data["samples_per_group"],
+        data["low_friction_pass"],
+        data["high_friction_pass"],
+        rerun,
+    )
+    return (
+        '```lua dugerior\nreturn {\n  summary = "Simulated braking v1, mu=0.2..0.9",\n'
+        + fields + '}\n```\n\n[[braking-model]]\n\n'
+        f"PyTorch {torch.__version__}, {device}. Synthetic grid, no reaction time. "
+        "Distance = v² / (2 × 9.81 × mu). First half is low friction.\n"
+    )
+
+
+register_experiment(
+    "braking",
+    pattern=re.compile(
+        rf"return\s+braking\s*\(\s*({NUMBER})\s*,\s*({NUMBER})\s*,\s*([1-9][0-9]{{0,4}})\s*\)",
+        re.ASCII,
+    ),
+    validate_args=_validate_braking,
+    compute=_compute_braking,
+    build_plot=_plot_braking,
+    export_card=_export_braking,
+)
+
+
+def _validate_projectile(speed_s, angle_s, samples_s):
+    speed, angle_deg, samples = float(speed_s), float(angle_s), int(samples_s)
+    if not (0 < speed <= 50 and 5 <= angle_deg <= 85 and 2 <= samples <= 65536 and samples % 2 == 0):
+        raise ValueError("Use 0 < speed <= 50, 5 <= angle_deg <= 85, even samples 2..65536")
+    return speed, angle_deg, samples
+
+
+def _compute_projectile(torch, device, speed, angle_deg, samples):
+    # Synthetic linear drag grid. Flat ground, g = 9.81 m/s^2.
+    g = 9.81
+    rad = math.radians(angle_deg)
+    vx = speed * math.cos(rad)
+    vz = speed * math.sin(rad)
+    t0 = 2.0 * vz / g
+    drag = torch.linspace(0.0, 0.08, samples, device=device, dtype=torch.float32)
+    flight = t0 / (1.0 + 0.35 * drag * t0)
+    height = (vz * vz) / (2.0 * g * (1.0 + 0.5 * drag * t0))
+    u = drag * flight
+    phi = torch.where(u > 1e-6, (1.0 - torch.exp(-u)) / u, 1.0 - 0.5 * u + (u * u) / 6.0)
+    ranges = vx * flight * phi
+    data = dict(
+        experiment="projectile",
+        device=device,
+        speed_m_s=speed,
+        angle_deg=angle_deg,
+        samples=samples,
+        min_range_m=round(float(ranges.min().item()), 4),
+        max_range_m=round(float(ranges.max().item()), 4),
+        max_height_m=round(float(height.max().item()), 4),
+        model="synthetic drag=0..0.08",
+    )
+    return data, (torch, device, vx, drag, flight, height, samples)
+
+
+def _plot_projectile(data, state):
+    torch, device, vx, drag, flight, height, samples = state
+    if samples > 16:
+        idx = torch.linspace(0, samples - 1, 16, device=device).round().long()
+    else:
+        idx = torch.arange(samples, device=device)
+    drag_sel = drag[idx]
+    flight_sel = flight[idx]
+    height_sel = height[idx]
+    s = torch.linspace(0.0, 1.0, 24, device=device, dtype=torch.float32)
+    t = flight_sel.unsqueeze(1) * s.unsqueeze(0)
+    u = drag_sel.unsqueeze(1) * t
+    phi = torch.where(u > 1e-6, (1.0 - torch.exp(-u)) / u, 1.0 - 0.5 * u + (u * u) / 6.0)
+    x = vx * t * phi
+    z = 4.0 * height_sel.unsqueeze(1) * s.unsqueeze(0) * (1.0 - s.unsqueeze(0))
+    x[:, 0] = 0.0
+    z[:, 0] = 0.0
+    z[:, -1] = 0.0
+    data["trajectories"] = [
+        [[round(px, 3), round(pz, 3)] for px, pz in zip(xs, zs)]
+        for xs, zs in zip(x.tolist(), z.tolist())
+    ]
+
+
+def _export_projectile(lua, torch, device, data):
+    # Only trusted Lua serializes the numeric snapshot. Never load Markdown as code.
+    rerun = f"return projectile({_fmt_num(data['speed_m_s'])}, {_fmt_num(data['angle_deg'])}, {data['samples']})"
+    fields = lua.eval("""function(v, angle, n, rmin, rmax, hmax, rerun)
+      return string.format([[
+  speed_m_s = %.4f,
+  angle_deg = %.4f,
+  samples = %d,
+  min_range_m = %.4f,
+  max_range_m = %.4f,
+  max_height_m = %.4f,
+  rerun = %q,
+]], v, angle, n, rmin, rmax, hmax, rerun)
+    end""")(
+        data["speed_m_s"],
+        data["angle_deg"],
+        data["samples"],
+        data["min_range_m"],
+        data["max_range_m"],
+        data["max_height_m"],
+        rerun,
+    )
+    return (
+        '```lua dugerior\nreturn {\n  summary = "Simulated projectile v1, drag=0..0.08",\n'
+        + fields + '}\n```\n\n[[projectile-model]]\n\n'
+        f"PyTorch {torch.__version__}, {device}. Synthetic linear drag grid (0..0.08 /s), g = 9.81 m/s².\n"
+    )
+
+
+register_experiment(
+    "projectile",
+    pattern=re.compile(
+        rf"return\s+projectile\s*\(\s*({NUMBER})\s*,\s*({NUMBER})\s*,\s*([1-9][0-9]{{0,4}})\s*\)",
+        re.ASCII,
+    ),
+    validate_args=_validate_projectile,
+    compute=_compute_projectile,
+    build_plot=_plot_projectile,
+    export_card=_export_projectile,
+)
+
+
+def _parse_experiment(code):
+    if not isinstance(code, str) or len(code) > 128:
+        raise ValueError("Expected return braking(speed, limit, samples) or return projectile(speed, angle_deg, samples)")
+    text = code.strip()
+    for spec in EXPERIMENTS.values():
+        match = spec["pattern"].fullmatch(text)
+        if match:
+            return spec, spec["validate"](*match.groups())
+    raise ValueError("Expected return braking(speed, limit, samples) or return projectile(speed, angle_deg, samples)")
+
+
+def validate(code):
+    _parse_experiment(code)
+
+
+def experiment(code, *, device=None, export=False, plot=False):
+    spec, _ = _parse_experiment(code)
+    import torch
+    from lupa.lua54 import LuaRuntime
+    device = device or ("cuda" if torch.cuda.is_available() else
+                        "mps" if torch.backends.mps.is_available() else "cpu")
 
     # Strict grammar above excludes expressions, loops, additional calls and arbitrary Lua.
     lua = LuaRuntime(register_eval=False, register_builtins=False, max_memory=2**20)
-    invoke = lua.eval("function(s, f) return assert(load(s, 'job', 't', {braking=f}))() end")
-    return invoke(code.strip(), braking)
+
+    def runner(*args):
+        data, state = spec["compute"](torch, device, *args)
+        if plot:
+            spec["plot"](data, state)
+        if not export:
+            return data, None
+        return data, spec["export"](lua, torch, device, data)
+
+    invoke = lua.eval("function(s, name, f) return assert(load(s, 'job', 't', {[name]=f}))() end")
+    return invoke(code.strip(), spec["name"], runner)
 
 
 def calculate(code):
@@ -370,6 +549,96 @@ def calculate(code):
     return result
 
 
+COLAB_GPUS = frozenset({"T4", "L4", "A100"})
+_COLAB_START = re.compile(r"^colab(?:\s+|$)", re.ASCII | re.IGNORECASE)
+_COLAB_GPU_TOKEN = re.compile(r"^gpu(?::([^\s]*))?(?:\s+([\s\S]*))?$", re.ASCII | re.IGNORECASE)
+
+
+def parse_colab_command(text):
+    stripped = text.strip()
+    if not _COLAB_START.match(stripped):
+        return False, None, stripped
+    rest = stripped[5:].strip()
+    if not rest:
+        raise ValueError("Expected an experiment after colab")
+    gpu_match = _COLAB_GPU_TOKEN.match(rest)
+    if gpu_match:
+        variant, job = gpu_match.group(1), (gpu_match.group(2) or "").strip()
+        if variant is None:
+            gpu = "T4"
+        else:
+            gpu = variant.upper()
+            if gpu not in COLAB_GPUS:
+                raise ValueError("Unsupported Colab GPU variant; use T4, L4, or A100")
+        if not job:
+            raise ValueError("Expected an experiment after colab gpu")
+        return True, gpu, job
+    return True, None, rest
+
+
+def _looks_like_experiment(text):
+    return any(
+        re.match(rf"^return\s+{re.escape(name)}\s*\(", text, re.ASCII)
+        for name in EXPERIMENTS
+    )
+
+
+def _colab_env():
+    import os
+    import ssl
+
+    env = os.environ.copy()
+    existing = env.get("SSL_CERT_FILE")
+    if existing and os.path.isfile(existing):
+        return env
+    default_ca = ssl.get_default_verify_paths().cafile
+    if default_ca and os.path.isfile(default_ca):
+        return env
+    candidates = []
+    try:
+        import certifi
+        candidates.append(certifi.where())
+    except ImportError:
+        pass
+    candidates.extend((
+        "/etc/ssl/cert.pem",
+        "/etc/ssl/certs/ca-certificates.crt",
+        "/etc/pki/tls/certs/ca-bundle.crt",
+        "/etc/ssl/ca-bundle.pem",
+    ))
+    for ca in candidates:
+        if ca and os.path.isfile(ca):
+            env["SSL_CERT_FILE"] = ca
+            break
+    return env
+
+
+def _classify_colab_error(returncode, stdout, stderr):
+    diag = ((stderr or "") + "\n" + (stdout or "")).lower()
+    if any(k in diag for k in (
+        "certificate_verify_failed", "ssl:", "sslcertverificationerror", "unable to get local issuer certificate",
+    )):
+        return "Colab TLS certificate verification failed; set SSL_CERT_FILE or run locally"
+    if any(k in diag for k in (
+        "unauthorized", "unauthenticated", "invalid_grant", "token expired",
+        "not logged in", "login required", "authentication required", "authentication failed",
+        "401 ", " 401", "403 ", " 403", "oauth", "credentials not found",
+    )):
+        return "Colab authentication required; log in to colab CLI and retry"
+    if any(k in diag for k in ("timeout", "timed out", "deadline")):
+        return "Colab execution timed out (140s limit); try fewer samples or run locally"
+    if any(k in diag for k in ("quota", "rate limit", "429", "capacity", "resource exhausted")):
+        return "Colab runtime unavailable or quota exceeded; retry later or run locally"
+    if any(k in diag for k in (
+        "websocket", "connection is already closed", "connection refused",
+        "connection reset", "name or service not known", "nodename nor servname", "network", "dns",
+    )):
+        return "Colab connection failed; retry or run locally"
+    if any(k in diag for k in ("lupa", "pip")):
+        return "Colab remote setup failed; retry or run locally"
+    return f"Colab run failed (exit {returncode}); check colab CLI or run locally"
+
+
 if __name__ == "__main__":
     import os
     import secrets
@@ -390,17 +659,16 @@ if __name__ == "__main__":
             raise ValueError("Input must be <= 512 characters")
         text = raw.strip()
         if not text:
-            raise ValueError("Expected return braking(speed, limit, samples) or a math expression")
+            raise ValueError("Expected return braking(...), return projectile(...), or a math expression")
 
         export_flag = save or plot or record
-        cloud = bool(re.match(r"^colab(?:\s+|$)", text, re.ASCII))
-        job = text[5:].strip() if cloud else text
+        cloud, gpu, job = parse_colab_command(text)
 
-        if not cloud and not (CALL.fullmatch(job) or re.match(r"^return\s+braking\s*\(", job, re.ASCII)):
+        if not cloud and not _looks_like_experiment(job):
             if save or record:
                 raise ValueError("Math mode does not support --export, or --record")
             if not callable(globals().get("calculate")):
-                raise ValueError("Expected return braking(speed, limit, samples)")
+                raise ValueError("Expected return braking(speed, limit, samples) or return projectile(speed, angle_deg, samples)")
             try:
                 value = calculate(job)
             except (ValueError, ImportError):
@@ -409,10 +677,11 @@ if __name__ == "__main__":
                 raise ValueError(f"Math evaluation failed: {type(exc).__name__}") from exc
             print(json.dumps({"value": value}))
         else:
+            spec, _ = _parse_experiment(job)
+            export_file = f"{spec['name']}-run.md"
             if cloud:
-                validate(job)
-                if save and os.path.exists("braking-run.md"):
-                    raise FileExistsError("braking-run.md already exists")
+                if save and os.path.exists(export_file):
+                    raise FileExistsError(f"{export_file} already exists")
                 colab_bin = os.path.expanduser("~/.local/bin/colab")
                 if not (os.path.isfile(colab_bin) and os.access(colab_bin, os.X_OK)):
                     colab_bin = shutil.which("colab")
@@ -424,7 +693,7 @@ if __name__ == "__main__":
                 if len(parts) != 2:
                     raise RuntimeError("Failed to read trusted host code")
 
-                prefix = "__BRAKING_RESULT_"
+                prefix = "__EXPERIMENT_RESULT_"
                 nonce = secrets.token_hex(8)
                 marker = f"{prefix}{nonce}:"
                 remote_script = (
@@ -445,14 +714,19 @@ if __name__ == "__main__":
                 )
 
                 with tempfile.TemporaryDirectory() as tmpdir:
-                    script_path = os.path.join(tmpdir, "braking_job.py")
+                    script_path = os.path.join(tmpdir, "experiment_job.py")
                     with open(script_path, "w", encoding="utf8") as tmp:
                         tmp.write(remote_script)
+                    cmd = [colab_bin, "run", "--timeout", "140"]
+                    if gpu:
+                        cmd.extend(["--gpu", gpu])
+                    cmd.append(script_path)
                     try:
                         proc = subprocess.run(
-                            [colab_bin, "--logtostderr", "run", "--timeout", "140", script_path],
+                            cmd,
                             capture_output=True,
                             text=True,
+                            env=_colab_env(),
                             timeout=260,
                             check=False,
                         )
@@ -462,16 +736,7 @@ if __name__ == "__main__":
                         raise RuntimeError("Failed to launch colab CLI; check installation and permissions") from exc
 
                 if proc.returncode != 0:
-                    diag = ((proc.stderr or "") + "\n" + (proc.stdout or "")).lower()
-                    if any(k in diag for k in ("auth", "login", "credential", "token", "unauthorized", "401", "403")):
-                        raise RuntimeError("Colab authentication required; log in to colab CLI and retry")
-                    if any(k in diag for k in ("timeout", "timed out", "deadline")):
-                        raise RuntimeError("Colab execution timed out (140s limit); try fewer samples or run locally")
-                    if any(k in diag for k in ("quota", "rate limit", "429", "capacity", "resource exhausted")):
-                        raise RuntimeError("Colab runtime unavailable or quota exceeded; retry later or run locally")
-                    if any(k in diag for k in ("lupa", "pip", "connection", "network", "dns")):
-                        raise RuntimeError("Colab remote setup failed; retry or run locally")
-                    raise RuntimeError(f"Colab run failed (exit {proc.returncode}); check colab CLI or run locally")
+                    raise RuntimeError(_classify_colab_error(proc.returncode, proc.stdout, proc.stderr))
 
                 stdout = proc.stdout or ""
                 idx = stdout.rfind(marker)
@@ -496,7 +761,7 @@ if __name__ == "__main__":
             if plot or record:
                 data["markdown"] = note
             if save:
-                with open("braking-run.md", "x", encoding="utf8") as out:
+                with open(export_file, "x", encoding="utf8") as out:
                     out.write(note)
             print(json.dumps(data))
     except (ValueError, ImportError, FileExistsError, RuntimeError) as error:

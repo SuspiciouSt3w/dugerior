@@ -10,11 +10,9 @@
 .dugerior-alan .bag { stroke: color-mix(in srgb, var(--text-muted) 45%, var(--text-faint)); transition: stroke .18s; }
 .dugerior-alan .bag.uzak { stroke: color-mix(in srgb, var(--text-faint) 35%, var(--zemin)); }
 .dugerior-alan .bag.zit { stroke: var(--text-error); }
-.dugerior-alan .nokta { fill: var(--renk, var(--graph-node, var(--text-muted))); outline: none; }
+.dugerior-alan .nokta { fill: var(--renk, var(--graph-node, var(--text-muted))); fill-opacity: 1; outline: none; }
 .dugerior-alan .bag.plain:not(.uzak):not(.zit):not(.partial):not(.parla) { stroke: var(--text-faint); }
 .dugerior-alan .bag.partial { stroke: var(--text-warning); }
-.dugerior-alan .nokta.unscored { fill-opacity: .5; }
-.dugerior-alan .nokta.partial { fill-opacity: .75; }
 .dugerior-alan .nokta.unlinked { stroke: var(--text-muted); stroke-width: 1px; stroke-dasharray: 2 2; }
 .dugerior-alan .etiket { fill: var(--text-muted); font-size: var(--punto); text-anchor: middle; }
 .dugerior-alan .etiket.odak { fill: var(--text-normal); paint-order: stroke; stroke: var(--zemin); stroke-width: 4px; stroke-linejoin: round; }
@@ -41,14 +39,20 @@
 .dugerior-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(9em, 1fr)); gap: .8em; margin: 1em 0; font-family: var(--font-monospace); }
 .dugerior-metrics small { font-family: var(--font-interface); color: var(--text-muted); }
 .dugerior-system progress { accent-color: var(--interactive-accent); width: 100%; height: 6px; }
-.dugerior-axis-key { position:absolute; bottom:12px; right:16px; font-size:11px; white-space:pre; color:var(--text-muted); pointer-events:none; }
+.dugerior-axis-key { position:absolute; bottom:12px; right:16px; font-family:var(--font-monospace); font-size:11px; line-height:1.5; letter-spacing:0.02em; text-align:right; white-space:pre; color:var(--text-muted); pointer-events:none; }
 .dg-play.view-content { display:flex; flex-direction:column; padding:0; background:#12161b; color:#c8d2dd; }
-.dg-stage { position:relative; flex:1; min-height:0; overflow:hidden; }
-.dg-stage canvas { width:100%; height:100%; position:absolute; cursor:grab; touch-action:none; }
+.dg-stage { position:relative; flex:1; min-height:0; overflow:hidden; user-select:none; -webkit-user-select:none; }
+.dg-stage canvas { inset:0; width:100%; height:100%; position:absolute; cursor:grab; touch-action:none; }
 .dg-stage canvas:active { cursor:grabbing; }
 .dg-readout { position:absolute; top:14px; left:16px; right:56px; display:flex; gap:16px; flex-wrap:wrap; pointer-events:none; font:12px var(--font-monospace); color:#ffbf69; }
 .dg-readout span:first-child { color:#b19aff; }
 .dg-readout span:nth-child(2) { color:#57dec4; }
+.dg-links { position:absolute; top:38px; left:16px; right:56px; display:flex; gap:6px; flex-wrap:wrap; align-items:center; pointer-events:none; font:11px var(--font-monospace); }
+.dg-link-btn { pointer-events:auto; padding:2px 7px; border-radius:4px; border:1px solid #2e3946; background:#151b22; color:#c8d2dd; font:inherit; cursor:pointer; }
+.dg-link-btn:hover { border-color:#57dec4; color:#e9eff6; }
+.dg-badge { padding:2px 6px; border-radius:4px; background:#182028; color:#9aaab9; }
+.dg-badge-warn { color:#ffbf69; }
+.dg-badge-err { color:#f28b82; background:#2a191c; }
 .dg-terminal { padding:10px 16px; background:#0c0f13; border-top:1px solid #29323d; font:13px var(--font-monospace); }
 .dg-terminal pre { white-space:pre-wrap; margin:0; color:#9aaab9; font:inherit; }
 .dg-terminal div { display:flex; align-items:center; gap:12px; color:#57dec4; }

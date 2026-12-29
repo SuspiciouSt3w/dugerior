@@ -12,9 +12,9 @@ def cell(text, kind="code"):
 
 
 cells = [
-    cell("# Dugerior Playground · braking simulation\nChoose a GPU runtime for CUDA. CPU also works. "
-         "Paste the AI-generated Lua job below. Arguments are speed (m/s), stopping limit (m) and sample count. No vault upload, AI account or key required. "
-         "This synthetic example does not validate a physical robot.", "markdown"),
+    cell("# Dugerior Playground · physics simulations\nChoose a GPU runtime for CUDA. CPU also works. "
+         "Paste an AI-generated Lua job below: `return braking(speed, limit, samples)` or `return projectile(speed, angle_deg, samples)`. "
+         "No vault upload, AI account or key required. These synthetic examples do not validate a physical robot.", "markdown"),
     cell("%pip -q install lupa==2.9"),
     cell((here / "experiment.py").read_text().split('def calculate(', 1)[0]),
     cell('job = ' + repr((here / "job.lua").read_text().strip())),

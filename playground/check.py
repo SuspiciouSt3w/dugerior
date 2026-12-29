@@ -1,10 +1,37 @@
 # SPDX-License-Identifier: Apache-2.0
 import json
+import math
 from pathlib import Path
-from experiment import experiment, validate
+from experiment import (
+    EXPERIMENTS,
+    calculate,
+    experiment,
+    parse_colab_command,
+    validate,
+    _classify_colab_error,
+)
 
-for invalid in ("return os.execute('date')", "return braking(1,2,4);while true do end",
-                "return braking(1,2,3)", "return braking(0,2,1024)", "return braking(4,2,65538)"):
+assert set(EXPERIMENTS) >= {"braking", "projectile"}
+for exp_name in ("braking", "projectile"):
+    spec = EXPERIMENTS[exp_name]
+    assert spec["name"] == exp_name
+    for key in ("validate", "compute", "plot", "export"):
+        assert callable(spec[key])
+
+for invalid in (
+    "return os.execute('date')",
+    "return braking(1,2,4);while true do end",
+    "return braking(1,2,3)",
+    "return braking(0,2,1024)",
+    "return braking(4,2,65538)",
+    "return projectile(0, 45, 1024)",
+    "return projectile(51, 45, 1024)",
+    "return projectile(20, 4, 1024)",
+    "return projectile(20, 86, 1024)",
+    "return projectile(20, 45, 3)",
+    "return projectile(20, 45, 65538)",
+    "return projectile(20, 45, 1024); os.execute('id')",
+):
     try:
         validate(invalid)
     except ValueError:
@@ -15,9 +42,49 @@ for speed, expected in [(1, (512, 512)), (4, (208, 512)), (8, (0, 0))]:
     job = f"return braking({speed}, 2, 1024)"
     data, note = experiment(job)
     cpu = experiment(job, device="cpu")[0]
+    assert data["experiment"] == "braking"
     assert note is None and data == dict(cpu, device=data["device"])
     assert (data["low_friction_pass"], data["high_friction_pass"]) == expected
     print(data)
+
+proj_job = "return projectile(20, 45, 1024)"
+proj_data, proj_note = experiment(proj_job, export=True, plot=True)
+proj_cpu, _ = experiment(proj_job, device="cpu", plot=True)
+assert proj_data["experiment"] == "projectile"
+assert proj_data["speed_m_s"] == 20 and proj_data["angle_deg"] == 45 and proj_data["samples"] == 1024
+assert 0 < proj_data["min_range_m"] < proj_data["max_range_m"]
+assert proj_data["max_height_m"] > 0
+for key in ("min_range_m", "max_range_m", "max_height_m"):
+    assert math.isclose(proj_data[key], proj_cpu[key], rel_tol=1e-4, abs_tol=1e-3), (key, proj_data[key], proj_cpu[key])
+trajs = proj_data["trajectories"]
+assert len(trajs) == 16 and all(len(curve) == 24 for curve in trajs)
+assert all(curve[0] == [0.0, 0.0] and curve[-1][1] == 0.0 and curve[-1][0] > 0 for curve in trajs)
+assert len(json.dumps(proj_data)) < 65536
+assert "[[projectile-model]]" in proj_note
+assert 'rerun = "return projectile(20, 45, 1024)",' in proj_note
+assert len(proj_note) < 512
+
+small_proj, _ = experiment("return projectile(15, 30, 4)", plot=True)
+assert len(small_proj["trajectories"]) == 4
+
+assert parse_colab_command("return braking(4, 2, 1024)") == (False, None, "return braking(4, 2, 1024)")
+assert parse_colab_command("colab return braking(4, 2, 1024)") == (True, None, "return braking(4, 2, 1024)")
+assert parse_colab_command("colab gpu return braking(4, 2, 1024)") == (True, "T4", "return braking(4, 2, 1024)")
+assert parse_colab_command("colab gpu:t4 return projectile(20, 45, 1024)") == (True, "T4", "return projectile(20, 45, 1024)")
+assert parse_colab_command("colab gpu:L4 return projectile(20, 45, 1024)") == (True, "L4", "return projectile(20, 45, 1024)")
+assert parse_colab_command("COLAB GPU:a100 return projectile(20, 45, 1024)") == (True, "A100", "return projectile(20, 45, 1024)")
+for bad_colab in (
+    "colab",
+    "colab gpu",
+    "colab gpu: return braking(4, 2, 1024)",
+    "colab gpu:H100 return braking(4, 2, 1024)",
+    "colab gpu:v100 return projectile(20, 45, 1024)",
+):
+    try:
+        parse_colab_command(bad_colab)
+    except ValueError:
+        continue
+    raise AssertionError(bad_colab)
 
 here = Path(__file__).parent
 book = json.loads((here.parent / "colab" / "playground.ipynb").read_text())
@@ -29,9 +96,15 @@ assert scope["job"] == (here / "job.lua").read_text().strip()
 assert scope["note"] == experiment(scope["job"], export=True)[1]
 print("Portable notebook cells passed")
 assert "low_friction_pass = 208," in scope["note"] and len(scope["note"]) < 512
+assert 'rerun = "return braking(4, 2, 1024)",' in scope["note"]
 assert "csv" not in scope["note"]
 
-from experiment import calculate
+assert "TLS certificate" in _classify_colab_error(1, "", "[SSL: CERTIFICATE_VERIFY_FAILED] unable to get local issuer certificate")
+assert "connection failed" in _classify_colab_error(1, "", "WebSocketConnectionClosedException: Connection is already closed.")
+assert "authentication required" in _classify_colab_error(1, "", "HTTP 401 Unauthorized")
+assert "authentication required" not in _classify_colab_error(1, "", "WebSocketConnectionClosedException: Connection is already closed.")
+assert "timed out" in _classify_colab_error(1, "", "Timeout waiting for execute_reply")
+assert "quota" in _classify_colab_error(1, "", "HTTP 429 resource exhausted")
 
 for expr, expected in [
     ("return 0", 0),

@@ -42,7 +42,7 @@
     "url": "git+https://github.com/SuspiciouSt3w/dugerior.git"
   },
   "scripts": {
-    "test": "node tests/test-card.cjs && node tests/info.cjs && node tests/obsidian.cjs && node tests/package.cjs",
+    "test": "node tests/test-card.cjs && node tests/info.cjs && node tests/obsidian.cjs && node tests/demo-e2e.cjs && node tests/package.cjs",
     "pack:local": "node tests/package.cjs --keep"
   },
   "keywords": [

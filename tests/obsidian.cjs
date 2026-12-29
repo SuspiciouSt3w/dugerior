@@ -32,7 +32,7 @@ async function verify() {
   assert.equal(fs.existsSync('.dugerior'), false);
   const example = path.join(notes, 'fast-menu.md');
   fs.writeFileSync(example, fs.readFileSync(example,'utf8').replace('# Fast menu', [
-    '```lua dugerior','return {','  summary = "Oven trial",','}','```','# Fast menu'
+    '```lua dugerior','return {','  summary = "Oven trial",','  rerun = "return braking(4, 2, 1024)",','}','```','# Fast menu'
   ].join('\n')));
   const first = setup();
   assert.equal(first.status, 0, first.stderr);
@@ -41,6 +41,14 @@ async function verify() {
   assert.equal(setup().status, 0);
   assert.equal(fs.readFileSync(enabled, 'utf8'), '["other"]');
   assert.equal(fs.readFileSync(path.join(dir, 'data.json'), 'utf8'), '{}');
+  const css = fs.readFileSync(path.join(dir, 'styles.css'), 'utf8');
+  assert.match(css, /\.dugerior-alan \.bag\s*\{[^}]*color-mix\(/);
+  assert.doesNotMatch(css, /\.dugerior-alan \.bag\s*\{[^}]*stroke-opacity/i);
+  for (const [, val] of css.matchAll(/\bfill-opacity\s*:\s*([^;}\s]+)/gi)) {
+    assert.equal(Number(val), 1, 'nodes must stay 100% opaque (no fill-opacity < 1)');
+  }
+  assert.doesNotMatch(css, /\.nokta\.(?:unscored|partial)\b/);
+  assert.match(css, /\.dugerior-axis-key\s*\{[^}]*font-family:\s*var\(--font-monospace\)/);
   const modulePath = path.join(dir, 'main.js');
   const registered = new Map();
   const stub = { addIcon: (id, svg) => registered.set(id,svg), Plugin: class {}, ItemView: class {}, PluginSettingTab: class {}, Platform: { isDesktopApp: true } };
@@ -55,6 +63,146 @@ async function verify() {
   assert.match(registered.get(icons[0]), /fill-rule="evenodd"/);
   assert.equal(views.get('dugerior-harita')({}).getIcon(), icons[0]);
   assert.equal(views.get('dugerior-play')({}).getIcon(), 'box');
+  {
+    const prevWin = global.window, prevRO = global.ResizeObserver;
+    global.window = { devicePixelRatio: 1 };
+    global.ResizeObserver = class { constructor(fn) { this.fn = fn; } observe() {} disconnect() {} };
+    try {
+      const frames = [], lineFrames = [];
+      let moves = [], lines = [];
+      const ctx = {
+        scale() {}, translate() {}, save() {}, restore() {},
+        beginPath() {}, stroke() {}, fill() {}, closePath() {}, arc() {},
+        moveTo(x, y) { moves.push([x, y]); },
+        lineTo(x, y) { lines.push([x, y]); },
+      };
+      let canvasEl, inputEl, logText = '';
+      const readoutSpans = [], linkButtons = [], linkBadges = [];
+      const makeEl = (tag, opts) => {
+        const el = {
+          tag, value: '', style: {}, clientWidth: 640, clientHeight: 400,
+          empty() {
+            if (opts?.cls === 'dg-readout') readoutSpans.length = 0;
+            if (opts?.cls === 'dg-links') { linkButtons.length = 0; linkBadges.length = 0; }
+          },
+          addClass() {},
+          setText(t) { if (tag === 'pre') logText = t; },
+          setPointerCapture() {}, releasePointerCapture() {}, hasPointerCapture() { return false; },
+          getContext() { moves = []; lines = []; frames.push(moves); lineFrames.push(lines); return ctx; },
+          createDiv(o) { return makeEl('div', o); },
+          createSpan(o) {
+            if (opts?.cls === 'dg-readout' && o?.text) readoutSpans.push(o.text);
+            if (opts?.cls === 'dg-links' && o?.text) linkBadges.push(o.text);
+            return makeEl('span', o);
+          },
+          createEl(childTag, o) {
+            const c = makeEl(childTag, o);
+            if (childTag === 'canvas') canvasEl = c;
+            if (childTag === 'input') inputEl = c;
+            if (opts?.cls === 'dg-links' && childTag === 'button') { c.text = o?.text; linkButtons.push(c); }
+            return c;
+          },
+        };
+        return el;
+      };
+      const createdFiles = [];
+      const play = views.get('dugerior-play')({});
+      play.eklenti = null;
+      play.app = { vault: { create: async (file, content) => { createdFiles.push([file, content]); } } };
+      play.contentEl = makeEl('div');
+      play.onOpen();
+      assert.ok(canvasEl && frames.length >= 1);
+      const sample = () => frames.at(-1)[160]; // grid line (0, -80) -> tests pitch & pan directly
+      const base = sample();
+      // Vertical drag changes pitch (y changes, x unchanged at x=0? check y spread changes)
+      canvasEl.onpointerdown({ pointerId: 1, pointerType: 'mouse', button: 0, clientX: 200, clientY: 200, shiftKey: false });
+      canvasEl.onpointermove({ pointerId: 1, pointerType: 'mouse', buttons: 1, clientX: 200, clientY: 280, shiftKey: false });
+      canvasEl.onpointerup({ pointerId: 1 });
+      const pitched = sample();
+      assert.ok(Math.abs(pitched[1] - base[1]) > 50, 'vertical drag must change pitch');
+      assert.ok(Math.abs(pitched[0] - base[0]) < 1e-6, 'pure vertical drag must not change yaw');
+      // Shift+drag pans both x and y directly
+      canvasEl.onpointerdown({ pointerId: 2, pointerType: 'mouse', button: 0, clientX: 200, clientY: 200, shiftKey: true });
+      canvasEl.onpointermove({ pointerId: 2, pointerType: 'mouse', buttons: 1, clientX: 245, clientY: 230, shiftKey: true });
+      canvasEl.onpointerup({ pointerId: 2 });
+      const panned = sample();
+      assert.ok(Math.abs((panned[0] - pitched[0]) - 45) < 1e-6, 'shift-drag must pan X');
+      assert.ok(Math.abs((panned[1] - pitched[1]) - 30) < 1e-6, 'shift-drag must pan Y');
+      // Middle-button drag pans without shift
+      canvasEl.onpointerdown({ pointerId: 3, pointerType: 'mouse', button: 1, clientX: 100, clientY: 100, shiftKey: false, preventDefault() {} });
+      canvasEl.onpointermove({ pointerId: 3, pointerType: 'mouse', buttons: 4, clientX: 80, clientY: 125, shiftKey: false });
+      canvasEl.onpointerup({ pointerId: 3 });
+      const midPanned = sample();
+      assert.ok(Math.abs((midPanned[0] - panned[0]) + 20) < 1e-6, 'middle-drag must pan X');
+      assert.ok(Math.abs((midPanned[1] - panned[1]) - 25) < 1e-6, 'middle-drag must pan Y');
+      // Double-click resets camera
+      canvasEl.ondblclick();
+      const reset = sample();
+      assert.ok(Math.abs(reset[0] - base[0]) < 1e-6 && Math.abs(reset[1] - base[1]) < 1e-6, 'dblclick must reset camera');
+      // Projectile 3D arc rendering: verify readout and 3D Z height shifts screen Y with pitch
+      const projPayload = {
+        experiment: 'projectile', device: 'cpu', speed_m_s: 20, angle_deg: 45, samples: 16,
+        min_range_m: 31.2, max_range_m: 40.0, max_height_m: 10.0,
+        trajectories: [[[0, 0], [20, 10], [40, 0]]],
+        markdown: '```lua dugerior\nreturn { summary = "Projectile" }\n```',
+      };
+      assert.equal(play.setResult(projPayload, 'return projectile(20, 45, 16)'), true);
+      assert.deepEqual(readoutSpans, ['Range  31.2–40 m', 'Peak  10 m', 'Angle  45°']);
+      // In lineFrames.at(-1): 322 grid lines + 1 launch line + 1 ground shadow = 324; index 324 is peak (x=0, y=0, z>0)
+      const peakAtBase = lineFrames.at(-1)[324];
+      assert.ok(peakAtBase && peakAtBase[1] < -20, '3D projectile peak must project above ground (negative screen Y)');
+      canvasEl.onpointerdown({ pointerId: 4, pointerType: 'mouse', button: 0, clientX: 200, clientY: 200, shiftKey: false });
+      canvasEl.onpointermove({ pointerId: 4, pointerType: 'mouse', buttons: 1, clientX: 200, clientY: 280, shiftKey: false });
+      canvasEl.onpointerup({ pointerId: 4 });
+      const peakAtSteeperPitch = lineFrames.at(-1)[324];
+      assert.ok(peakAtSteeperPitch[1] > peakAtBase[1] + 10, 'increasing pitch must shift 3D Z peak downward toward ground');
+      // Terminal help & save naming for projectile
+      inputEl.value = 'help';
+      inputEl.onkeydown({ key: 'Enter', preventDefault() {} });
+      assert.match(logText, /projectile/i);
+      assert.match(logText, /colab gpu/i);
+      inputEl.value = 'save';
+      inputEl.onkeydown({ key: 'Enter', preventDefault() {} });
+      assert.equal(createdFiles.length, 1);
+      assert.match(createdFiles[0][0], /^projectile-\d+\.md$/);
+      // Braking rendering stays working
+      assert.equal(play.setResult({
+        experiment: 'braking', device: 'cpu', samples_per_group: 4,
+        low_friction_pass: 1, high_friction_pass: 4, limit_m: 2,
+        distances: [[1.5, 2.5], [1.0, 1.2]],
+      }, 'return braking(4, 2, 8)'), true);
+      assert.deepEqual(readoutSpans, ['Low friction  1/4', 'High friction  4/4', 'Limit  2 m']);
+      // Stage ↔ memory note HUD with mocked eklenti
+      const inspected = [];
+      play.eklenti = {
+        info(name) { inspected.push(name); },
+        veri() {
+          return {
+            harita: Promise.resolve({
+              notlar: [{ ad: 'projectile-model' }, { ad: 'other-note' }],
+              baglar: [[0, 1, '='], [0, 1, '≠']],
+            }),
+            bulgular: Promise.resolve({ bosluk: [{ a: 'projectile-model', b: 'other-note' }] }),
+          };
+        },
+      };
+      assert.equal(play.setResult(projPayload, 'return projectile(20, 45, 16)'), true);
+      await new Promise(r => setImmediate(r));
+      assert.equal(linkButtons.length, 1);
+      assert.equal(linkButtons[0].text, 'projectile-model');
+      assert.deepEqual(linkBadges, ['= 1', '≠ 1', '? 1']);
+      linkButtons[0].onclick();
+      assert.deepEqual(inspected, ['projectile-model']);
+      inputEl.value = 'clear';
+      inputEl.onkeydown({ key: 'Enter', preventDefault() {} });
+      assert.equal(linkButtons.length, 0);
+      assert.equal(linkBadges.length, 0);
+      play.onClose();
+    } finally {
+      global.window = prevWin;
+      global.ResizeObserver = prevRO;
+    }
+  }
   const source = plugin.kaynak;
   const map = await source.harita(await source.noktalar());
   assert.equal(map.notlar.length, 8);
@@ -81,8 +229,18 @@ async function verify() {
   await plugin.info('fast-menu');
   assert.equal(title, 'fast-menu');
   assert.ok(paragraphs.includes('Summary: Oven trial'));
+  const rerunBtn = buttons.find(b => b.text === 'Run in Playground');
+  assert.ok(rerunBtn, 'info modal must show Run in Playground when card has rerun');
+  const ranJobs = [];
+  const prevAc = plugin.ac;
+  plugin.ac = async tur => { assert.equal(tur, 'dugerior-play'); };
+  plugin.app.workspace.getLeavesOfType = () => [{ view: { runJob(code) { ranJobs.push(code); } } }];
+  await rerunBtn.onclick();
+  assert.deepEqual(ranJobs, ['return braking(4, 2, 1024)']);
+  plugin.ac = prevAc;
   await buttons.find(b => b.text === 'patience-pays').onclick();
   assert.equal(title, 'patience-pays');
+  assert.equal(buttons.some(b => b.text === 'Run in Playground'), false);
   assert.equal(opened, false);
   assert.equal(checks, 0);
   await Promise.all([data.bulgular, data.bulgular]);
