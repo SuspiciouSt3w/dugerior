@@ -483,7 +483,7 @@ async function setup(argv) {
   if (!found.length) console.log('Connect: no supported agent found. Any MCP client can run the command shown at the end.');
   if (!yes) {
     if (!process.stdin.isTTY) throw new Fail('Nothing changed. Run again with --yes to accept.');
-    if (!/^(y|yes|e|evet)?$/i.test((await ask('\nContinue? [Y/n] ')).trim())) return console.log('Nothing changed.');
+    if (!/^(y|yes)?$/i.test((await ask('\nContinue? [Y/n] ')).trim())) return console.log('Nothing changed.');
   }
   const app = path.dirname(CLI);
   if (path.resolve(__dirname) !== path.resolve(app)) {
