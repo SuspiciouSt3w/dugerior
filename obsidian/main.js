@@ -6784,7 +6784,7 @@ function kumele(N, cizgiler) {
   return uye.map((u) => sira.indexOf(u));
 }
 var RENKLER = ["purple", "orange", "green", "pink", "cyan", "yellow", "blue"];
-function haritaCiz(alan, veri, notAc) {
+function haritaCiz(alan, veri, notAc, info) {
   const svgEl = (tag, attr) => {
     const el = alan.ownerDocument.createElementNS("http://www.w3.org/2000/svg", tag);
     for (const [k2, v] of Object.entries(attr || {})) el.setAttribute(k2, v);
@@ -7339,6 +7339,8 @@ function haritaCiz(alan, veri, notAc) {
   svg.addEventListener("focusout", () => uzerinde(-1));
   alan.addEventListener("keydown", (e) => {
     const h = e.target.dataset && e.target.dataset.i, W = alan.clientWidth / 2, H = alan.clientHeight / 2;
+    const index = h != null ? +h : ustunde >= 0 ? ustunde : secili;
+    if (notlar[index] && infoKey(e)) return info(notlar[index].ad);
     if (e.metaKey || e.ctrlKey) return;
     if (e.key === "Escape") {
       if (secili >= 0) isaretle(-1);
@@ -7362,6 +7364,12 @@ function bagHedefi(adlar, yol) {
   const tam = yol.split(/[#|]/)[0].trim().replace(/\.md$/, ""), son = tam.split("/").pop();
   if (adlar.includes(tam)) return tam;
   return adlar.includes(son) ? son : adlar.find((a) => a.split("/").pop() === son) ?? son;
+}
+function infoKey(e) {
+  if (!e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.code !== "KeyI") return false;
+  e.preventDefault();
+  e.stopPropagation();
+  return true;
 }
 var TUR = { harita: "dugerior-harita", not: "dugerior-not", bulgu: "dugerior-bulgu", liste: "dugerior-liste", alan: "dugerior-alan" };
 var Sekme = class extends ItemView {
@@ -7441,7 +7449,7 @@ var HaritaSekmesi = class extends Sekme {
           kutu.createDiv({ cls: "dugerior-bekle", text: "No experiences yet." });
           return;
         }
-        this.kapat = haritaCiz(kutu.createDiv({ cls: "dugerior-alan" }), harita, (ad) => this.eklenti.notAc(ad, this.leaf));
+        this.kapat = haritaCiz(kutu.createDiv({ cls: "dugerior-alan" }), harita, (ad) => this.eklenti.notAc(ad, this.leaf), ad => this.eklenti.info(ad));
       };
     });
   }
@@ -7478,6 +7486,8 @@ var NotSekmesi = class extends Sekme {
       const okunan = this.eklenti.kaynak.not(ad), v = this.eklenti.veri(zorla), metin = await okunan, tur = this.tur;
       return async (kutu) => {
         const ic = kutu.createDiv({ cls: "markdown-rendered markdown-preview-view dugerior-metin" });
+        ic.createEl("button", { text: "Note info · Ctrl I" }).onclick = () => this.eklenti.info(ad);
+        ic.addEventListener("keydown", e => { if (infoKey(e)) this.eklenti.info(ad); });
         const guvenli = metin.replace(/^([ \t>*+-]*(?:\d+[.)][ \t]+)?)(`{3,}|~{3,})[^\n`]*$/gm, "$1$2");
         await MarkdownRenderer.render(this.app, guvenli, ic, "", this);
         ic.addEventListener("click", async (e) => {
@@ -7674,9 +7684,11 @@ var ListeSekmesi = class extends Sekme {
         for (const ad of noktalar.map((n) => n[4]).sort((a, b) => a.localeCompare(b, "tr", { numeric: true }))) {
           const s = kutu.createDiv({ cls: "tree-item-self nav-file-title is-clickable dugerior-satir", text: ad });
           s.dataset.ad = ad;
+          s.title = "Ctrl I · Inspect links without opening the note";
           s.tabIndex = 0;
           s.onclick = () => this.eklenti.notAc(ad);
           s.onkeydown = (e) => {
+            if (infoKey(e)) return this.eklenti.info(ad);
             if (e.key === "Enter") s.click();
           };
         }
@@ -7762,6 +7774,34 @@ module.exports = class Dugerior extends Plugin {
     if (istendi) await w.revealLeaf(l);
   }
   // Not, haritadan gelince yanında, listeden gelince ortada açılır; açık bir not sekmesi varsa o kullanılır.
+  async info(ad) {
+    const modal = new (require("obsidian").Modal)(this.app);
+    modal.titleEl.setText(ad);
+    modal.open();
+    const body = modal.contentEl;
+    body.setText("Loading links…");
+    const show = async name => {
+      const data = this.veri(false);
+      const [points, graph] = await Promise.all([data.noktalar, data.harita]);
+      const i = graph.notlar.findIndex(n => n.ad === name);
+      if (i < 0) return body.setText("Note no longer in the map.");
+      modal.titleEl.setText(name);
+      body.empty();
+      const [, , scores, chunks] = points[i];
+      body.createEl("p", { text: chunks + " chunks · success/speed " + scores });
+      body.createEl("button", { text: "Read full note" }).onclick = () => { modal.close(); this.notAc(name); };
+      const edges = graph.baglar.filter(([a, b]) => a === i || b === i);
+      body.createEl("h4", { text: "Direct links (" + edges.length + ")" });
+      for (const [a,b,mark] of edges) {
+        const target = graph.notlar[a === i ? b : a].ad;
+        const row = body.createDiv({ cls: "dugerior-bulgu" });
+        row.createSpan({ text: (a === i ? "→ " : "← ") + (mark === "-" ? "link" : mark) + " " });
+        row.createEl("button", { text: target }).onclick = () => show(target).catch(failed);
+      }
+    };
+    const failed = () => body.setText("Map unavailable. Refresh the memory map and try again.");
+    await show(ad).catch(failed);
+  }
   async notAc(ad, nereden) {
     const w = this.app.workspace;
     let l = nereden?.view instanceof NotSekmesi ? nereden : w.getLeavesOfType(TUR.not)[0];

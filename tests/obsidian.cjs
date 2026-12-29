@@ -53,6 +53,26 @@ async function verify() {
   for (const mark of ['=', '≈', '≠']) assert.ok(map.baglar.some(edge => edge[2] === mark));
   assert.ok((await source.bulgular()).celiski.length);
   assert.match(await source.not('fast-menu'), /Ten products/);
+  const buttons = [];
+  let title, opened = false;
+  const pane = {
+    setText() {}, empty() { buttons.length = 0; }, createDiv() { return pane; }, createSpan() {},
+    createEl(tag, { text }) { const el = { text }; if (tag === 'button') buttons.push(el); return el; }
+  };
+  stub.Modal = class {
+    constructor() { this.contentEl = pane; this.titleEl = { setText(t) { title = t; } }; }
+    open() {} close() {}
+  };
+  const original = source.not;
+  source.not = async () => { opened = true; throw Error('Unexpected note read'); };
+  const data = plugin.veri(false);
+  await data.bulgular;
+  await plugin.info('fast-menu');
+  assert.equal(title, 'fast-menu');
+  await buttons.find(b => b.text === 'patience-pays').onclick();
+  assert.equal(title, 'patience-pays');
+  assert.equal(opened, false);
+  source.not = original;
   await assert.rejects(source.sor('sistem', 'yeniden'));
   await assert.rejects(source.sor('betik'));
   for (const response of ['total 400 KB, free 90 KB, processes 5, uptime 123 s', 'toplam 400 KB, bos 90 KB, surec 5, acik kalma 123']) {
