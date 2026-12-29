@@ -6819,7 +6819,7 @@ function haritaCiz(alan, veri, notAc, info) {
     komsular[a].set(b, 1);
     komsular[b].set(a, 1);
   }
-  const cizgiler = [...tekil.values()];
+  const cizgiler = [...tekil.values()].sort((x, y) => (agir[x.tur] || 0) - (agir[y.tur] || 0));
   const kume = kumele(N, cizgiler), kumeler = Array.from({ length: Math.max(-1, ...kume) + 1 }, () => []);
   kume.forEach((g, i) => {
     if (g >= 0) kumeler[g].push(i);
@@ -7094,11 +7094,21 @@ function haritaCiz(alan, veri, notAc, info) {
     for (let i = Math.ceil(-ty / p); i * p + ty <= H; i++) if (i) yolu += `M0 ${ks(i * p + ty)}H${W}`;
     izgara.setAttribute("d", yolu);
     eksen.setAttribute("d", `M${ks(ox)} 0V${H}M0 ${ks(oy)}H${W}`);
+    const opX = sik(1 - Math.max(0, -ty, ty - H) / 48, 0, 1);
+    const opY = sik(1 - Math.max(0, -tx, tx - W) / 48, 0, 1);
     const ay = sik(oy - 8, 22, H - 14), ax = sik(ox, 44, W - 44);
-    if (ucSol) { ucSol.setAttribute("x", 12); ucSol.setAttribute("y", ay.toFixed(1)); }
-    if (ucSag) { ucSag.setAttribute("x", W - 12); ucSag.setAttribute("y", ay.toFixed(1)); }
-    if (ucUst) { ucUst.setAttribute("x", ax.toFixed(1)); ucUst.setAttribute("y", 20); }
-    if (ucAlt) { ucAlt.setAttribute("x", ax.toFixed(1)); ucAlt.setAttribute("y", H - 12); }
+    const setUc = (el, x, y, op) => {
+      el.style.display = op > 0.01 ? "" : "none";
+      if (op > 0.01) {
+        el.style.opacity = op.toFixed(2);
+        el.setAttribute("x", x);
+        el.setAttribute("y", y);
+      }
+    };
+    setUc(ucSol, 12, ay.toFixed(1), opX);
+    setUc(ucSag, W - 12, ay.toFixed(1), opX);
+    setUc(ucUst, ax.toFixed(1), 20, opY);
+    setUc(ucAlt, ax.toFixed(1), H - 12, opY);
     for (const c of cizgiler) {
       const p = kirp(ex(c.a), ey(c.a), ex(c.b), ey(c.b), W, H);
       c.el.style.display = p ? "" : "none";
