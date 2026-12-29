@@ -6,12 +6,10 @@ Run it locally on macOS or Linux, explore the [memory map in Obsidian](#use-duge
 
 ## Try the demo
 
-Use Node.js 18 or later. The full npm package is awaiting publication. From a terminal with access to this repository, run
+Run the demo directly from GitHub on macOS or Linux with Node.js 18+, npm and Git installed. No ESP32 is required.
 
 ```sh
-git clone https://github.com/SuspiciouSt3w/dugerior.git
-cd dugerior
-node cli.js demo
+npx --yes github:SuspiciouSt3w/dugerior demo
 ```
 
 The demo uses fictional bakery notes in a temporary folder. It leaves your agent settings alone and prints the path to an SVG map. One finding looks like this.
@@ -45,7 +43,7 @@ The maintainer has used Dugerior with both **Claude Duet** and **ChatGPT Dot (GP
 
 To check the connection, ask one agent to save a unique phrase in a Dugerior note. In a fresh conversation, ask the other agent to find the note by title and quote the phrase without giving it the answer. Then switch roles.
 
-For clients that support local Model Context Protocol (MCP) servers over stdio, the server command is `node /absolute/path/to/dugerior/cli.js mcp`. Only connect trusted clients, since the server also exposes tools that can edit and delete notes.
+For clients that support local Model Context Protocol (MCP) servers over stdio, the server command is `npx --yes github:SuspiciouSt3w/dugerior#a6487811eb3597c699eb6cdfe93b83ad36ef1372 mcp`. Only connect trusted clients, since the server also exposes tools that can edit and delete notes.
 
 Try this prompt in a connected agent:
 
@@ -54,14 +52,14 @@ Try this prompt in a connected agent:
 ### Automatic setup for supported clients
 
 ```sh
-node cli.js setup
+npx --yes github:SuspiciouSt3w/dugerior setup
 ```
 
 Setup lists detected clients and asks before changing settings. It supports Claude Code, Codex, Cursor, Gemini CLI, Antigravity and Claude Desktop on macOS. Start a new session after setup. Claude Code loads the `me` note at startup and looks for relevant notes on each prompt. Other clients decide when to use the tools.
 
 - The default memory folder is `~/dugerior`. Use `--notes "/path/to/memory"` to select another folder.
-- Run `node cli.js status`, `node cli.js discover` or `node cli.js history` to inspect your memory.
-- Run `node cli.js remove` to disconnect the desktop integration. Notes and Obsidian plugins stay in place.
+- Run `npx --yes github:SuspiciouSt3w/dugerior status`, `npx --yes github:SuspiciouSt3w/dugerior discover` or `npx --yes github:SuspiciouSt3w/dugerior history` to inspect your memory.
+- Run `npx --yes github:SuspiciouSt3w/dugerior remove` to disconnect the desktop integration. Notes and Obsidian plugins stay in place.
 
 **Privacy.** Notes are plain text. Keep passwords and keys out of them. An agent may send the passages it reads to its model provider.
 
@@ -70,7 +68,7 @@ Setup lists detected clients and asks before changing settings. It supports Clau
 To install the desktop engine and [plugin](obsidian/README.md) together, choose an existing vault.
 
 ```sh
-node cli.js setup --obsidian "/path/to/My Vault"
+npx --yes github:SuspiciouSt3w/dugerior setup --obsidian "/path/to/My Vault"
 ```
 
 Reload the vault and enable **Dugerior** in **Settings → Community plugins**. Setup leaves plugin activation to you and stops if a different version occupies the target folder.
@@ -93,7 +91,7 @@ The test updated only the kernel and root filesystem. It kept the existing bootl
 
 ## Tests and local packaging
 
-Run `npm test` from the repository root to test the desktop engine, plugin integration and offline package installation. To build and try the local archive, run
+For development, clone the repository with `git clone https://github.com/SuspiciouSt3w/dugerior.git`. Run `npm test` from the repository root to test the desktop engine, plugin integration and offline package installation. To build and try the local archive, run
 
 ```sh
 npm run pack:local
