@@ -335,6 +335,23 @@ async function verify() {
   plugin.ac = prevAc2;
   await assert.rejects(source.sor('sistem', 'yeniden'));
   await assert.rejects(source.sor('betik'));
+  await assert.rejects(source.sor('yaz', 'overwrite'));
+  const trialText = ['```lua dugerior','return {','  summary = "Board trial",',
+    '  rerun = "return braking(4, 2, 1024)",','  low_friction_pass = 0,','}','```'].join('\n');
+  const board = new source.constructor({kaynak:'kopru', kopru:path.resolve('test-bridge.py'), python:'python3'});
+  fs.writeFileSync(board.ayar.kopru, [
+    'import sys, pathlib', 'cmd = sys.argv[1:]',
+    'if cmd == ["oku","trial","1"]: print("Header"); print('+JSON.stringify(trialText)+')',
+    'elif cmd[0] == "yaz": pathlib.Path(cmd[1]+".md").write_text(sys.stdin.read())',
+    'elif cmd == ["sistem","surecler"]: print("Linux test")',
+    'else: sys.exit(1)'
+  ].join('\n'));
+  assert.equal((await board.card('trial')).low_friction_pass, 0);
+  assert.equal((await board.sor('sistem','surecler')).trim(), 'Linux test');
+  await assert.rejects(board.saveTrial('not a result'));
+  const saved = await board.saveTrial(trialText);
+  assert.match(saved, /^run-[a-f0-9]{32}$/);
+  assert.equal(fs.readFileSync(saved+'.md','utf8'), trialText);
   for (const response of ['total 400 KB, free 90 KB, processes 5, uptime 123 s', 'toplam 400 KB, bos 90 KB, surec 5, acik kalma 123']) {
     source.sor = async () => response;
     assert.deepEqual(await source.durum(), { total: 400, free: 90, processes: 5, uptime: 123 });

@@ -6489,12 +6489,38 @@ var { ItemView, MarkdownRenderer, Notice, Platform, Plugin, PluginSettingTab, Se
 var PC = Platform.isDesktopApp;
 var [{ execFile }, fs, os, path] = PC ? [require("child_process"), require("fs"), require("os"), require("path")] : [{}];
 var OKUR = /* @__PURE__ */ new Set(["noktalar", "cizgiler", "oku", "kesfet", "bosluklar", "gecmis"]);
-var SISTEM = /^sistem (bellek|dizin \/notlar|dosya \/notlar\/[\w-]+(\.[\w-]+)*\.lua)$/;
+var SISTEM = /^sistem (bellek|surecler|dizin \/notlar|dosya \/notlar\/[\w-]+(\.[\w-]+)*\.lua)$/;
 var VARSAYILAN = { kaynak: PC ? "klasor" : "kapi", kopru: "", python: "", motor: "", klasor: "", sshHost: "", sshPython: "" };
 var ESKI = 6e4;
 var ANLAM = { "=": "same claim", "≈": "partly the same", "≠": "contradicts", "-": "linked", "?": "unknown relationship" };
 var yol = (y) => y.trim().replace(/^~(?=\/|$)/, os.homedir());
 var satirlar = (t) => t.split("\n").filter((s) => s.includes("	")).map((s) => s.split("	"));
+function parseBoardCard(prefix) {
+  let text = prefix.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
+  if (text.startsWith('---\n')) {
+    const end = text.indexOf('\n---\n', 3);
+    if (end < 0) return;
+    text = text.slice(end + 5);
+  }
+  const block = /^```lua dugerior\nreturn \{\n([^{}]*?)\n\}\n```[ \t]*(?:\n|$)/.exec(text.trimStart());
+  if (!block) return;
+  const card = {};
+  const lines = block[1].split('\n');
+  for (const [i, line] of lines.entries()) {
+    if (i < lines.length - 1 && !line.trimEnd().endsWith(',')) return;
+    const metric = /^ *(speed_m_s|limit_m|samples_per_group|low_friction_pass|high_friction_pass|angle_deg|samples|min_range_m|max_range_m|max_height_m) *= *(\d{1,5}(?:\.\d{1,4})?),? *$/.exec(line);
+    if (metric) {
+      if (Object.hasOwn(card, metric[1])) return;
+      card[metric[1]] = Number(metric[2]);
+      continue;
+    }
+    const pair = /^ *(summary|condition|result|evidence|next|rerun) *= *"([^"\\\x00-\x1f]{1,160})",? *$/u.exec(line);
+    if (!pair || Object.hasOwn(card, pair[1]) || !pair[2].trim()) return;
+    card[pair[1]] = pair[2].trim();
+  }
+  if (card.summary) return card;
+}
+
 var Kaynak = class {
   constructor(ayar, giris) {
     this.ayar = ayar;
@@ -6516,21 +6542,22 @@ var Kaynak = class {
     this.mesgul = true;
     for (let is; is = this.bekleyen.shift(); ) {
       try {
-        is.tamam(await this.calistir(is.komut));
+        is.tamam(await this.calistir(is.komut, is.markdown));
       } catch (e) {
         is.olmadi(e);
       }
     }
     this.mesgul = false;
   }
-  calistir(komut) {
-    if (!OKUR.has(komut[0]) && !SISTEM.test(komut.join(" "))) throw new Error(`Command not allowed: ${komut[0]}`);
+  calistir(komut, markdown) {
+    const trial = markdown && komut.length === 2 && komut[0] === "yaz" && /^run-[a-f0-9]{32}$/.test(komut[1]);
+    if (!trial && !OKUR.has(komut[0]) && !SISTEM.test(komut.join(" "))) throw new Error(`Command not allowed: ${komut[0]}`);
     if (komut.some((k) => /\s/.test(k) || k.startsWith("-"))) throw new Error("Note names cannot contain spaces or start with a hyphen.");
     const a = this.ayar;
     if (a.kaynak === "kapi") {
       const g = this.giris();
       if (!g) throw new Error('Add your board connection in Dugerior settings.');
-      return kapidanSor(g.adres, g.anahtar, komut.join(" "));
+      return kapidanSor(g.adres, g.anahtar, komut.join(" "), 9e4, markdown);
     }
     if (!PC) throw new Error('Desktop only. Select the board relay in settings.');
     const ortam = { ...process.env };
@@ -6556,8 +6583,32 @@ var Kaynak = class {
       });
       p.stdin.on("error", () => {
       });
-      p.stdin.end();
+      p.stdin.end(markdown);
     });
+  }
+  async card(name, text) {
+    if (this.ayar.kaynak === "klasor") {
+      const home = path.join(os.homedir(), ".dugerior");
+      const reader = path.join(home, "app", "card.js");
+      if (!fs.existsSync(reader)) return;
+      const { notes } = JSON.parse(fs.readFileSync(path.join(home, "config.json"), "utf8"));
+      return require(reader).readCard(notes, name);
+    }
+    if (text === undefined) {
+      const chunk = await this.sor("oku", name, "1");
+      text = chunk.slice(chunk.indexOf("\n") + 1);
+    }
+    return parseBoardCard(text.slice(0, 4096));
+  }
+  async saveTrial(markdown) {
+    if (this.ayar.kaynak !== "kopru" && this.ayar.kaynak !== "kapi") throw new Error("Select a board first.");
+    if (!parseBoardCard(markdown)?.rerun || bayt(markdown).length > 4096) throw new Error("Invalid trial card.");
+    const name = "run-" + onalti(rastgele(16));
+    await new Promise((tamam, olmadi) => {
+      this.bekleyen.push({ komut: ["yaz", name], markdown, tamam, olmadi });
+      this.yurut();
+    });
+    return name;
   }
   async noktalar() {
     return satirlar(await this.sor("noktalar")).slice(1);
@@ -6667,7 +6718,7 @@ function hkdf(ck, girdi, adet) {
   return c;
 }
 var KODLAR = { 404: "Check the relay address.", 429: "Board busy. Try again shortly.", 503: "The board is offline." };
-async function kapidanSor(adres, anahtar, satir, sure = 9e4) {
+async function kapidanSor(adres, anahtar, satir, sure = 9e4, markdown = "") {
   const url = `${adres.replace(/\/+$/, "")}/${onalti(rastgele(16))}`, son = Date.now() + sure;
   let gelen = BOS, bitti = false;
   const iste = async (method, b) => {
@@ -6723,8 +6774,12 @@ async function kapidanSor(adres, anahtar, satir, sure = 9e4) {
     const [gonder, oku] = hkdf(ck, BOS, 2).map((x) => x.slice(0, 32));
     const b = bayt(satir + "\n");
     if (b.length > 500) throw new Error("Command too long.");
-    yolla(sifre(gonder, 0).encrypt(birlestir(Uint8Array.of(0), b)));
-    if (!satir.startsWith("sistem ")) yolla(sifre(gonder, 1).encrypt(Uint8Array.of(1)));
+    const request = birlestir(b, bayt(markdown));
+    let frame = 0;
+    for (let pos = 0; pos < request.length; pos += 512) {
+      yolla(sifre(gonder, frame++).encrypt(birlestir(Uint8Array.of(0), request.slice(pos, pos + 512))));
+    }
+    if (!satir.startsWith("sistem ")) yolla(sifre(gonder, frame).encrypt(Uint8Array.of(1)));
     let cevap = [];
     for (let i = 0; ; i++) {
       const p = ac(oku, i, await ileti());
@@ -7733,15 +7788,31 @@ class PlaygroundView extends Sekme {
     const runJob = raw => {
       const code = String(raw ?? "").trim();
       if (!code) return;
+      if (code === "linux") { input.value=""; this.eklenti.ac(TUR.alan); return; }
       if (code === "stop") { input.value=""; if (!stopJob()) log.setText("Nothing running."); return; }
       if (this.child) return;
       if (code === "clear") { result=null; input.value=""; log.setText(""); readout.empty(); clearLinks(); draw(); return; }
-      if (code === "help") return log.setText("return braking(speed, limit, samples)  ·  return projectile(speed, angle, samples)  ·  gpu / cpu / colab / colab gpu / ssh return ...  ·  local v=4; return v^2  ·  ↑ recall  ·  save  ·  clear  ·  drag/shift+mid orbit · mid/right/shift+drag pan · scroll zoom · Esc/stop cancel · dblclick reset");
-      if (code === "save") {
+      if (code === "help") return log.setText("return braking(speed, limit, samples)  ·  return projectile(speed, angle, samples)  ·  gpu / cpu / colab / colab gpu / ssh return ...  ·  local v=4; return v^2  ·  ↑ recall  ·  linux  ·  save to active source / save vault  ·  clear  ·  drag/shift+mid orbit · mid/right/shift+drag pan · scroll zoom · Esc/stop cancel · dblclick reset");
+      if (code === "save" || code === "save vault") {
         if (!result?.markdown) return log.setText("Run a simulation first.");
         const exp = typeof result.experiment === "string" && /^[a-z0-9_-]+$/i.test(result.experiment) ? result.experiment : "braking";
         const file = exp + "-" + Date.now() + ".md";
         input.value="";
+        if (code === "save" && ["kopru", "kapi"].includes(this.eklenti?.ayar?.kaynak)) {
+          const trial = result;
+          if (trial.boardNote) return log.setText("Already saved · " + trial.boardNote);
+          if (trial.saving) return;
+          trial.saving = true;
+          log.setText("Saving to ESP32…");
+          this.eklenti.kaynak.saveTrial(trial.markdown).then(name => {
+            trial.boardNote = name;
+            this.eklenti.sonVeri = null;
+            if (result === trial) { log.setText("Saved on ESP32 · " + name); refreshLinks(exp); }
+          }).catch(e => {
+            if (result === trial) log.setText("Check ESP32 history before retrying · " + e.message);
+          }).finally(() => { trial.saving = false; });
+          return;
+        }
         this.app.vault.create(file, result.markdown).then(() => { log.setText("Saved in this vault · "+file); refreshLinks(exp); }, e=>log.setText(e.message));
         return;
       }
@@ -7880,19 +7951,12 @@ var NotSekmesi = class extends Sekme {
       return async (kutu) => {
         const ic = kutu.createDiv({ cls: "markdown-rendered markdown-preview-view dugerior-metin" });
         ic.createEl("button", { text: "Note info · Ctrl I" }).onclick = () => this.eklenti.info(ad);
-        if (PC && this.eklenti.kaynak.ayar.kaynak === "klasor") {
-          const home = path.join(os.homedir(), ".dugerior");
-          const reader = path.join(home, "app", "card.js");
-          if (fs.existsSync(reader)) {
-            const { notes } = JSON.parse(fs.readFileSync(path.join(home, "config.json"), "utf8"));
-            const card = require(reader).readCard(notes, ad);
-            if (typeof card?.rerun === "string" && card.rerun.trim()) {
-              ic.createEl("button", { text: "Run in Playground" }).onclick = async () => {
-                await this.eklenti.ac(TUR.play);
-                (this.app || this.eklenti.app).workspace.getLeavesOfType?.(TUR.play)?.[0]?.view?.runJob?.(card.rerun);
-              };
-            }
-          }
+        const card = await this.eklenti.kaynak.card(ad, metin);
+        if (PC && typeof card?.rerun === "string" && /^return (braking|projectile)\([0-9., ]+\)$/.test(card.rerun.trim())) {
+          ic.createEl("button", { text: "Run in Playground" }).onclick = async () => {
+            await this.eklenti.ac(TUR.play);
+            (this.app || this.eklenti.app).workspace.getLeavesOfType?.(TUR.play)?.[0]?.view?.runJob?.(card.rerun);
+          };
         }
         ic.addEventListener("keydown", e => { if (infoKey(e)) this.eklenti.info(ad); });
         const guvenli = metin.replace(/^([ \t>*+-]*(?:\d+[.)][ \t]+)?)(`{3,}|~{3,})[^\n`]*$/gm, "$1$2");
@@ -7987,56 +8051,133 @@ var AlanSekmesi = class extends Sekme {
     this.yenile();
   }
   onClose() {
+    this.durdur();
     this.tur++;
   }
+  durdur() {
+    if (this.canli) {
+      clearInterval(this.canli);
+      this.canli = null;
+    }
+  }
   yenile() {
+    this.durdur();
     return this.doldur(async () => {
       const k = this.eklenti.kaynak, kart = this.eklenti.ayar.kaynak !== "klasor";
-      const durum = kart ? await k.durum() : null, programlar = kart ? await k.programlar() : [];
-      const degisen = await k.degisiklikler(), calisan = kart ? k.calistirmalar() : null;
+      const durum = kart ? await k.durum().catch(() => null) : null;
+      const programlar = kart && durum ? await k.programlar().catch(() => null) : [];
+      const degisen = (!kart || durum) ? await k.degisiklikler().catch(() => null) : null;
+      const tur = this.tur;
       return (kutu) => {
+        if (tur !== this.tur) return;
+        this.durdur();
         const ic = kutu.createDiv({ cls: "markdown-rendered markdown-preview-view dugerior-metin" });
         const bar = ic.createDiv({ cls: "dugerior-system" });
         const head = bar.createDiv({ cls: "dugerior-system-head" });
         head.createEl("strong", { text: kart ? "ESP32 · Linux" : "Local engine" });
         head.createEl("button", { text: "Refresh" }).onclick = () => this.yenile();
-        if (durum) {
-          const { total, free, processes, uptime } = durum;
-          const time = [Math.floor(uptime / 3600), Math.floor(uptime / 60) % 60, uptime % 60]
-            .map(value => String(value).padStart(2, "0")).join(":");
-          const metrics = bar.createDiv({ cls: "dugerior-metrics" });
-          for (const [label, value] of [["Uptime", time], ["Processes", processes], ["Free memory", free + " / " + total + " KB"]]) {
-            const field = metrics.createDiv();
-            field.createEl("small", { text: label });
-            field.createEl("div", { text: String(value) });
+        const metrikKutusu = bar.createDiv();
+        const saat = (d) => [d.getHours(), d.getMinutes(), d.getSeconds()].map(v => String(v).padStart(2, "0")).join(":");
+        let sonDurum = durum, sonAn = durum ? new Date() : null, bayat = false, sonHata = "";
+        const metrikCiz = () => {
+          metrikKutusu.empty();
+          if (sonDurum) {
+            const { total, free, processes, uptime } = sonDurum;
+            const time = [Math.floor(uptime / 3600), Math.floor(uptime / 60) % 60, uptime % 60]
+              .map(value => String(value).padStart(2, "0")).join(":");
+            const metrics = metrikKutusu.createDiv({ cls: "dugerior-metrics" });
+            for (const [label, value] of [["Uptime", time], ["Processes", processes], ["Free memory", free + " / " + total + " KB"]]) {
+              const field = metrics.createDiv();
+              field.createEl("small", { text: label });
+              field.createEl("div", { text: String(value) });
+            }
+            if (total > 0) metrikKutusu.createEl("progress", { attr: { max: String(total), value: String(total - free), "aria-label": "Memory in use" } });
+            if (kart) {
+              const etiket = bayat
+                ? `Stale${sonAn ? ` · last updated ${saat(sonAn)}` : ""}${sonHata ? ` · ${sonHata}` : ""}`
+                : `Live · updated ${sonAn ? saat(sonAn) : "just now"}`;
+              metrikKutusu.createDiv({ cls: bayat ? "dugerior-isaret zit" : "dugerior-kanit", text: etiket });
+            }
+          } else {
+            metrikKutusu.createEl("p", { text: kart ? "System metrics unavailable." : "Select an ESP32 in Dugerior settings to inspect Linux and Lua." });
+            if (kart && bayat) metrikKutusu.createDiv({ cls: "dugerior-isaret zit", text: `Stale${sonHata ? ` · ${sonHata}` : ""}` });
           }
-          if (total > 0) bar.createEl("progress", { attr: { max: String(total), value: String(total - free), "aria-label": "Memory in use" } });
-        } else {
-          bar.createEl("p", { text: kart ? "System metrics unavailable." : "Select an ESP32 in Dugerior settings to inspect Linux and Lua." });
-        }
+        };
+        metrikCiz();
         const links = bar.createDiv({ cls: "dugerior-system-links" });
         for (const [label, view] of [["Memory map", TUR.harita], ["Findings", TUR.bulgu]]) {
           links.createEl("button", { text: label }).onclick = () => this.eklenti.ac(view);
         }
         if (kart) {
-          ic.createEl("h3", { text: "Recent Lua runs" });
-          if (!calisan?.length) ic.createEl("p", { cls: "dugerior-kanit", text: calisan ? "No runs recorded yet." : "Run history is available on the bridge computer." });
-          for (const c of calisan || []) {
-            const a = this.acilir(ic, `${c.an || ""}  ${c.kod.trim().split("\n")[0].slice(0, 80)}`);
-            a.createEl("pre").createEl("code", { text: c.kod });
-            a.createEl("pre", { cls: c.hata ? "dugerior-isaret zit" : "" }).createEl("code", { text: String(c.hata || c.cikti || "No output.") });
-          }
+          const procBtn = links.createEl("button", { text: "Show processes" });
+          const procBox = bar.createDiv();
+          let procBusy = false;
+          procBtn.onclick = async () => {
+            if (procBusy) return;
+            procBusy = true;
+            procBtn.disabled = true;
+            procBox.empty();
+            procBox.createDiv({ cls: "dugerior-kanit", text: "Reading processes from ESP32…" });
+            try {
+              const out = await k.sor("sistem", "surecler");
+              if (tur !== this.tur || !this.contentEl?.isConnected) return;
+              procBox.empty();
+              procBox.createEl("pre").createEl("code", { text: String(out || "").trim() || "No processes reported." });
+            } catch (e) {
+              if (tur !== this.tur || !this.contentEl?.isConnected) return;
+              procBox.empty();
+              procBox.createDiv({ cls: "dugerior-isaret zit", text: e?.message || "Failed to read processes." });
+            } finally {
+              procBusy = false;
+              if (tur === this.tur && this.contentEl?.isConnected) procBtn.disabled = false;
+            }
+          };
+          let tickBusy = false;
+          const gorunurMu = () => {
+            if (tur !== this.tur || !this.contentEl?.isConnected) return false;
+            if (typeof document !== "undefined" && document.visibilityState === "hidden") return false;
+            const ws = this.app?.workspace;
+            if (!ws) return true;
+            if (ws.activeLeaf) return ws.activeLeaf === this.leaf;
+            if (typeof ws.getMostRecentLeaf === "function") return ws.getMostRecentLeaf() === this.leaf;
+            return true;
+          };
+          this.canli = setInterval(async () => {
+            if (tickBusy || !gorunurMu()) return;
+            tickBusy = true;
+            try {
+              const guncel = await k.durum();
+              if (tur !== this.tur || !this.contentEl?.isConnected) return;
+              if (guncel) {
+                sonDurum = guncel;
+                sonAn = new Date();
+                bayat = false;
+                sonHata = "";
+              } else {
+                bayat = true;
+                sonHata = "Metrics unavailable";
+              }
+              metrikCiz();
+            } catch (e) {
+              if (tur !== this.tur || !this.contentEl?.isConnected) return;
+              bayat = true;
+              sonHata = e?.message || "Connection error";
+              metrikCiz();
+            } finally {
+              tickBusy = false;
+            }
+          }, 10000);
           ic.createEl("h3", { text: "Saved Lua programs" });
-          if (!programlar.length) ic.createEl("p", { cls: "dugerior-kanit", text: "No programs saved on this board." });
-          for (const p of programlar) {
+          if (!programlar?.length) ic.createEl("p", { cls: "dugerior-kanit", text: durum && programlar ? "No programs saved on this board." : "Program list unavailable. Refresh to retry." });
+          for (const p of programlar || []) {
             this.acilir(ic, p, async (yer) => {
               yer.createEl("pre").createEl("code", { text: await k.program(p) });
             });
           }
         }
         ic.createEl("h3", { text: "Recent memory changes" });
-        if (!degisen.length) ic.createEl("p", { cls: "dugerior-kanit", text: "No changes." });
-        for (const x of degisen) {
+        if (!degisen?.length) ic.createEl("p", { cls: "dugerior-kanit", text: degisen ? "No changes." : "History unavailable. Refresh to retry." });
+        for (const x of degisen || []) {
           const s = ic.createDiv({ cls: "dugerior-bulgu" });
           this.baglanti(s, x.ad);
           s.createSpan({ cls: "dugerior-kanit", text: `  ${x.kim && x.kim !== "-" ? `${x.kim} ` : ""}${ISLER[x.is] || x.is}  ${x.an.startsWith("1970") ? "" : x.an}` });
@@ -8239,16 +8380,10 @@ module.exports = class Dugerior extends Plugin {
       const n = graph.notlar[i];
       body.createEl("p", { text: points[i][3] + " chunks · " + LINK_LABELS[n.relation] });
       let card;
-      if (PC && this.kaynak.ayar.kaynak === "klasor") {
-        const home = path.join(os.homedir(), ".dugerior");
-        const reader = path.join(home, "app", "card.js");
-        if (fs.existsSync(reader)) {
-          const { notes } = JSON.parse(fs.readFileSync(path.join(home, "config.json"), "utf8"));
-          card = require(reader).readCard(notes, name);
-          if (card) for (const [key, value] of Object.entries(card)) {
-            body.createEl("p", { text: key[0].toUpperCase() + key.slice(1).replaceAll("_"," ") + ": " + value });
-          }
-        }
+      try { card = await this.kaynak.card(name); }
+      catch { body.createEl("p", {text: "Summary unavailable."}); }
+      if (card) for (const [key, value] of Object.entries(card)) {
+        body.createEl("p", { text: key[0].toUpperCase() + key.slice(1).replaceAll("_"," ") + ": " + value });
       }
       const metrics = body.createDiv({ cls: "dugerior-metrics" });
       for (const [label, value] of [["Success", n.puan.basari], ["Speed", n.puan.hiz]]) {
@@ -8257,7 +8392,7 @@ module.exports = class Dugerior extends Plugin {
         field.createEl("div", { text: value === null ? "Unscored" : String(value) });
       }
       body.createEl("button", { text: "Read full note" }).onclick = () => { modal.close(); this.notAc(name); };
-      if (typeof card?.rerun === "string" && card.rerun.trim()) {
+      if (PC && typeof card?.rerun === "string" && /^return (braking|projectile)\([0-9., ]+\)$/.test(card.rerun.trim())) {
         body.createEl("button", { text: "Run in Playground" }).onclick = async () => {
           modal.close();
           await this.ac(TUR.play);

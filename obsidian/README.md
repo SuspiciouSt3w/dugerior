@@ -9,8 +9,8 @@ Install with the [main package](../README.md#use-dugerior-in-obsidian).
   - Drag to orbit, Shift-drag to pan, scroll to zoom, double-click to reset.
   - Execution prefixes: default local auto GPU (`cuda` / `mps` / `cpu`), explicit `gpu` / `cpu`, `colab` / `colab gpu` / `colab gpu:T4|L4|A100` (signed-in Colab CLI), or `ssh` (remote GPU configured in **Settings → Playground**).
   - Stage HUD links the active experiment to matching memory notes (`=`, `≈`, `≠`, missing-link badges). Notes with a `rerun` card show a user-clicked **Run in Playground** button in both the note header and info modal (never auto-executed).
-  - Type `save` to write a compact `lua dugerior` snapshot into the vault or `clear` to reset.
-- **System workspace** reads recent changes and, when connected to an ESP32, Linux status and saved Lua programs.
+  - Type `save` to store the Lua snapshot on the connected ESP32, or in the vault when using local mode. Use `save vault` for an explicit vault copy. Use `clear` to reset.
+- **System workspace** opens with `linux` in Playground and polls the connected ESP32 every ten seconds while active. It displays Linux uptime, process count, free memory and the last successful update. Select Show processes for the kernel process report. Ctrl+I reads the first note chunk for an embedded card.
 
 The desktop plugin reads the local engine and memory path from your Dugerior setup. SSH host/Python settings stay in machine-local storage and are never written to vault `data.json`. Optional bridge/relay modes connect only to the script or address you configure; mobile requires the relay.
 

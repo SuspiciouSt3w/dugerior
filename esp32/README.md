@@ -155,3 +155,21 @@ and rule per attempt. See [REPORT.md](REPORT.md) for evidence and limits.
 | Supplied full open reference | CedarMAC and cedarphy linked into a 1,444,712-byte kernel. In the project emulator it mounted root and notes and init reached “listening”. No network came up. The emulator models only vendor-library hardware accesses. The 79 PC tests were reported separately. |
 | Previous vendor build | Built from an empty build directory on Ubuntu arm64. Kernel 1,774,600 bytes. No boot or hardware test of this output. |
 | Provisioning and flashing | Nine tests passed with throwaway data and a fake esptool device. No serial port or board was used. |
+
+## Shared Playground and board memory
+
+With the board configured, point the desktop CLI at your trusted bridge script.
+From the repository root, run
+
+```sh
+export DUGERIOR_BOARD_BRIDGE="$PWD/esp32/bridge/synap_kopru.py"
+node cli.js status
+node cli.js brief
+node cli.js mcp
+```
+
+In this mode the desktop MCP server exposes reads, Playground and new experiment records. It asks the board for the first chunk of each note to parse a leading Lua data card. Put the complete card in the first chunk (up to 1200 bytes). A missing or split card returns no summary. Ordinary note edits remain available through the original bridge.
+
+Use `memory_playground` to preview. With the local Playground environment installed, `node cli.js record 'return braking(4, 2, 1024)'` runs the simulation and writes one new note to the ESP32. To use a signed-in Colab CLI, set `DUGERIOR_COLAB=1` and prefix the Lua call with `colab`. Only the experiment script and its numeric inputs go to Colab. If a write times out, check board history before retrying.
+
+In Obsidian select the board source, open Playground and type `linux` for live metrics. Use `save` after an experiment to send the snapshot to that board or `save vault` for a vault copy.
