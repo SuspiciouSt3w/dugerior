@@ -7565,10 +7565,11 @@ class PlaygroundView extends Sekme {
         drag = undefined;
       }
     };
+    canvas.oncontextmenu = e => e.preventDefault();
     canvas.onpointerdown = e => {
-      if (e.pointerType !== "touch" && e.button !== undefined && e.button !== 0 && e.button !== 1) return;
+      if (e.pointerType !== "touch" && e.button !== undefined && e.button !== 0 && e.button !== 1 && e.button !== 2) return;
       e.preventDefault?.();
-      const mode = (e.button === 1 || e.shiftKey) ? "pan" : "orbit";
+      const mode = e.button === 2 ? "pan" : e.button === 1 ? (e.shiftKey ? "orbit" : "pan") : (e.shiftKey ? "pan" : "orbit");
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, mode });
       try { canvas.setPointerCapture(e.pointerId); } catch {}
       if (pointers.size >= 2) syncPinch();
@@ -7596,12 +7597,12 @@ class PlaygroundView extends Sekme {
         draw();
         return;
       }
-      if (p.mode === "pan" || e.shiftKey) {
+      if (p.mode === "pan") {
         panX += dx;
         panY += dy;
       } else {
-        angle += dx * .007;
-        pitch = Math.max(.08, Math.min(Math.PI / 2, pitch + dy * .007));
+        angle -= dx * .007;
+        pitch = Math.max(-1.48, Math.min(1.56, pitch + dy * .007));
       }
       drag = { x: p.x, y: p.y, mode: p.mode };
       draw();
@@ -7612,9 +7613,14 @@ class PlaygroundView extends Sekme {
     canvas.ondblclick = () => { angle = -.48; pitch = Math.asin(.56); zoom = 1; panX = 0; panY = 0; draw(); };
     canvas.onwheel = e => {
       e.preventDefault();
+      const rect = canvas.getBoundingClientRect?.() || { left: 0, top: 0, width: stage.clientWidth, height: stage.clientHeight };
+      const mx = (e.clientX ?? rect.left + rect.width / 2) - rect.left - rect.width / 2;
+      const my = (e.clientY ?? rect.top + rect.height / 2) - rect.top - rect.height / 2;
       const next = Math.max(.4, Math.min(5, zoom * Math.exp(-e.deltaY * .002)));
       const k = next / zoom;
-      panX *= k; panY *= k; zoom = next;
+      panX = mx + (panX - mx) * k;
+      panY = my + (panY - my) * k;
+      zoom = next;
       draw();
     };
     if (typeof ResizeObserver === "function") {
@@ -7686,12 +7692,20 @@ class PlaygroundView extends Sekme {
     };
     this.setResult = showResult;
     draw();
+    const stopJob = () => {
+      if (!this.child) return false;
+      this.child.kill();
+      this.child = null;
+      log.setText("Stopped.");
+      return true;
+    };
     const runJob = raw => {
-      if (this.child) return;
       const code = String(raw ?? "").trim();
       if (!code) return;
+      if (code === "stop") { input.value=""; if (!stopJob()) log.setText("Nothing running."); return; }
+      if (this.child) return;
       if (code === "clear") { result=null; input.value=""; log.setText(""); readout.empty(); clearLinks(); draw(); return; }
-      if (code === "help") return log.setText("return braking(speed, limit, samples)  ·  return projectile(speed, angle, samples)  ·  gpu / cpu / colab / colab gpu / ssh return ...  ·  local v=4; return v^2  ·  ↑ recall  ·  save  ·  clear  ·  drag to orbit  ·  shift-drag to pan");
+      if (code === "help") return log.setText("return braking(speed, limit, samples)  ·  return projectile(speed, angle, samples)  ·  gpu / cpu / colab / colab gpu / ssh return ...  ·  local v=4; return v^2  ·  ↑ recall  ·  save  ·  clear  ·  drag/shift+mid orbit · mid/right/shift+drag pan · scroll zoom · Esc/stop cancel · dblclick reset");
       if (code === "save") {
         if (!result?.markdown) return log.setText("Run a simulation first.");
         const exp = typeof result.experiment === "string" && /^[a-z0-9_-]+$/i.test(result.experiment) ? result.experiment : "braking";
@@ -7720,7 +7734,8 @@ class PlaygroundView extends Sekme {
         const sshPython = this.eklenti?.ayar?.sshPython || "";
         opts.env = { ...process.env, DUGERIOR_SSH_HOST: sshHost, ...(sshPython ? { DUGERIOR_SSH_PYTHON: sshPython } : {}) };
       }
-      this.child = execFile(python, ["-I","-B",script,"--plot"], opts, (err,out,stderr) => {
+      const child = execFile(python, ["-I","-B",script,"--plot"], opts, (err,out,stderr) => {
+        if (this.child !== child) return;
         this.child=null;
         if (err) {
           if (isExperiment) { result=null; readout.empty(); clearLinks(); draw(); }
@@ -7742,14 +7757,18 @@ class PlaygroundView extends Sekme {
           log.setText("Invalid simulation output.");
         }
       });
-      this.child.stdin.on("error",()=>{});
-      this.child.stdin.end(code);
+      this.child = child;
+      child.stdin.on("error",()=>{});
+      child.stdin.end(code);
     };
     this.runJob = runJob;
     input.onkeydown = e => {
+      if (e.key === "Escape") { if (stopJob()) e.preventDefault(); return; }
       if (e.key === "ArrowUp" && last) { input.value=last; e.preventDefault(); }
-      if (e.key !== "Enter" || this.child) return;
+      if (e.key !== "Enter") return;
       e.preventDefault();
+      if (input.value.trim() === "stop") { input.value=""; if (!stopJob()) log.setText("Nothing running."); return; }
+      if (this.child) return;
       runJob(input.value);
     };
   }

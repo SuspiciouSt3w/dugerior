@@ -137,10 +137,39 @@ async function verify() {
       const midPanned = sample();
       assert.ok(Math.abs((midPanned[0] - panned[0]) + 20) < 1e-6, 'middle-drag must pan X');
       assert.ok(Math.abs((midPanned[1] - panned[1]) - 25) < 1e-6, 'middle-drag must pan Y');
+      // Right-button drag pans
+      canvasEl.onpointerdown({ pointerId: 31, pointerType: 'mouse', button: 2, clientX: 100, clientY: 100, shiftKey: false, preventDefault() {} });
+      canvasEl.onpointermove({ pointerId: 31, pointerType: 'mouse', buttons: 2, clientX: 115, clientY: 90, shiftKey: false });
+      canvasEl.onpointerup({ pointerId: 31 });
+      const rightPanned = sample();
+      assert.ok(Math.abs((rightPanned[0] - midPanned[0]) - 15) < 1e-6, 'right-drag must pan X');
+      assert.ok(Math.abs((rightPanned[1] - midPanned[1]) + 10) < 1e-6, 'right-drag must pan Y');
       // Double-click resets camera
       canvasEl.ondblclick();
       const reset = sample();
       assert.ok(Math.abs(reset[0] - base[0]) < 1e-6 && Math.abs(reset[1] - base[1]) < 1e-6, 'dblclick must reset camera');
+      // Fusion 360 orbit: dragging right rotates front point (0, +80) right
+      const frontSample = () => lineFrames.at(-1)[160];
+      const frontBase = frontSample();
+      canvasEl.onpointerdown({ pointerId: 32, pointerType: 'mouse', button: 0, clientX: 200, clientY: 200, shiftKey: false });
+      canvasEl.onpointermove({ pointerId: 32, pointerType: 'mouse', buttons: 1, clientX: 240, clientY: 200, shiftKey: false });
+      canvasEl.onpointerup({ pointerId: 32 });
+      const frontOrbited = frontSample();
+      assert.ok(frontOrbited[0] > frontBase[0] + 10, 'dragging right must orbit front point right (Fusion 360)');
+      // Shift + Middle-drag orbits (Fusion 360)
+      canvasEl.onpointerdown({ pointerId: 33, pointerType: 'mouse', button: 1, clientX: 200, clientY: 200, shiftKey: true, preventDefault() {} });
+      canvasEl.onpointermove({ pointerId: 33, pointerType: 'mouse', buttons: 4, clientX: 240, clientY: 200, shiftKey: true });
+      canvasEl.onpointerup({ pointerId: 33 });
+      const frontShiftMid = frontSample();
+      assert.ok(frontShiftMid[0] > frontOrbited[0] + 10, 'Shift+middle drag must orbit');
+      canvasEl.ondblclick();
+      // Escape cancels running job
+      let killed = 0;
+      play.child = { kill() { killed++; } };
+      inputEl.onkeydown({ key: 'Escape', preventDefault() {} });
+      assert.equal(killed, 1);
+      assert.equal(play.child, null);
+      assert.equal(logText, 'Stopped.');
       // Projectile 3D arc rendering: verify readout and 3D Z height shifts screen Y with pitch
       const projPayload = {
         experiment: 'projectile', device: 'cpu', speed_m_s: 20, angle_deg: 45, samples: 16,
