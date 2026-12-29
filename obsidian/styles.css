@@ -9,10 +9,10 @@
 .dugerior-alan .uc { font-family: var(--font-monospace); font-size: 11px; fill: var(--text-muted); paint-order: stroke; stroke: var(--zemin); stroke-width: 5px; stroke-linejoin: round; }
 .dugerior-alan .bag { stroke: color-mix(in srgb, var(--text-muted) 45%, var(--text-faint)); transition: stroke .18s; }
 .dugerior-alan .bag.uzak { stroke: color-mix(in srgb, var(--text-faint) 35%, var(--zemin)); }
-.dugerior-alan .bag.zit { stroke: var(--text-error); }
+.dugerior-alan .bag.zit { stroke: var(--text-error); stroke-width: 1.35px; stroke-linecap: round; }
 .dugerior-alan .nokta { fill: var(--renk, var(--graph-node, var(--text-muted))); fill-opacity: 1; outline: none; }
 .dugerior-alan .bag.plain:not(.uzak):not(.zit):not(.partial):not(.parla) { stroke: var(--text-faint); }
-.dugerior-alan .bag.partial { stroke: var(--text-warning); }
+.dugerior-alan .bag.partial { stroke: var(--text-warning); stroke-width: 1.35px; stroke-linecap: round; }
 .dugerior-alan .nokta.unlinked { stroke: var(--text-muted); stroke-width: 1px; stroke-dasharray: 2 2; }
 .dugerior-alan .etiket { fill: var(--text-muted); font-size: var(--punto); text-anchor: middle; }
 .dugerior-alan .etiket.odak { fill: var(--text-normal); paint-order: stroke; stroke: var(--zemin); stroke-width: 4px; stroke-linejoin: round; }

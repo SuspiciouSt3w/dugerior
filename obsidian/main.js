@@ -6581,7 +6581,7 @@ var Kaynak = class {
       }
       return [no.get(a), no.get(b), tur];
     });
-    return { notlar, baglar, eksenler: { yatay: { ad: "success", arti: "successful", eksi: "unsuccessful" }, dikey: { ad: "speed", arti: "fast", eksi: "slow" } } };
+    return { notlar, baglar, eksenler: { yatay: { ad: "speed", arti: "fast", eksi: "slow" }, dikey: { ad: "success", arti: "successful", eksi: "unsuccessful" } } };
   }
   // İlk satır motorun başlığıdır. İşaret satırları ayrıca gösterildiği için metinden çıkar.
   async not(ad) {
@@ -6799,7 +6799,7 @@ function haritaCiz(alan, veri, notAc, info) {
   const sayiMi = (v) => typeof v === "number" && Number.isFinite(v), sik = (v, a, b) => Math.max(a, Math.min(b, v));
   const { yatay, dikey } = veri.eksenler, notlar = veri.notlar, N = notlar.length;
   const puanYaz = (v) => sayiMi(v) ? (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v) : "unscored";
-  const puanSatiri = (n) => sayiMi(n.puan.basari) || sayiMi(n.puan.hiz) ? `${yatay.ad} ${puanYaz(n.puan.basari)} · ${dikey.ad} ${puanYaz(n.puan.hiz)}` : "unscored";
+  const puanSatiri = (n) => sayiMi(n.puan.basari) || sayiMi(n.puan.hiz) ? `${yatay.ad} ${puanYaz(n.puan.hiz)} · ${dikey.ad} ${puanYaz(n.puan.basari)}` : "unscored";
   const etiketMetin = notlar.map((n) => {
     const s = n.ad.replace(/^\d{4}-\d{2}-\d{2}-(?=.)/, "");
     return s.length > 22 ? s.slice(0, 21) + "…" : s;
@@ -6835,8 +6835,8 @@ function haritaCiz(alan, veri, notAc, info) {
     ux = uy = Math.min(DW, DH) / 21;
     for (let i = 0; i < N; i++) yariCap[i] = r0[i] * panel() * px1;
     const ARA = Math.min(32 * px1, 72);
-    const px = notlar.map((n) => sayiMi(n.puan.basari) ? OX + n.puan.basari * ux : NaN);
-    const py = notlar.map((n) => sayiMi(n.puan.hiz) ? OY - n.puan.hiz * uy : NaN);
+    const px = notlar.map((n) => sayiMi(n.puan.hiz) ? OX + n.puan.hiz * ux : NaN);
+    const py = notlar.map((n) => sayiMi(n.puan.basari) ? OY - n.puan.basari * uy : NaN);
     const sinir = (p, o, u, kay, son, r) => {
       if (p !== p) return [r + 4, son - r - 4];
       const a = p - kay * u, b = p + kay * u, orta = u * 0.5;
@@ -6970,17 +6970,16 @@ function haritaCiz(alan, veri, notAc, info) {
   gBag.setAttribute("stroke-width", 0.8);
   svg.append(izgara, eksen, gBag, gNokta, gEtiket);
   alan.append(svg);
-  const hasSpeed = notlar.some(n => sayiMi(n.puan.hiz)), hasSuccess = notlar.some(n => sayiMi(n.puan.basari));
   const uc = (text, anchor) => {
     const el = svgEl("text", { class: "uc", "text-anchor": anchor });
     el.textContent = text;
     svg.append(el);
     return el;
   };
-  const ucSol = hasSuccess ? uc("← −Success", "start") : null;
-  const ucSag = hasSuccess ? uc("+Success →", "end") : null;
-  const ucUst = hasSpeed ? uc("↑ +Speed", "middle") : null;
-  const ucAlt = hasSpeed ? uc("↓ −Speed", "middle") : null;
+  const ucSol = uc("← −Speed", "start");
+  const ucSag = uc("+Speed →", "end");
+  const ucUst = uc("↑ +Success", "middle");
+  const ucAlt = uc("↓ −Success", "middle");
   const notYollari = notlar.map(() => []), daireler = [], etiketler = [];
   for (const c of cizgiler) {
     c.el = svgEl("line", { class: c.tur === "≠" ? "bag zit" : c.tur === "≈" ? "bag partial" :
