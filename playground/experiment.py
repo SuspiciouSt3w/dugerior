@@ -757,10 +757,38 @@ def terminal_lua(source):
     out[#out + 1] = s
   end
   local function fmt(n, t) local p = {}; for i = 1, n do p[i] = tostring(t[i]) end; return concat(p, "\t") end
+  local _setmetatable, _getmetatable, _rawget, _sub = setmetatable, getmetatable, rawget, string.sub
+  local function safe_setmetatable(t, mt)
+    if type(t) ~= "table" then error("setmetatable expects a table", 2) end
+    local cur = _getmetatable(t)
+    if cur ~= nil and (type(cur) ~= "table" or _rawget(cur, "__metatable") ~= nil) then
+      error("cannot change a protected metatable", 2)
+    end
+    if mt == nil then return _setmetatable(t, nil) end
+    if type(mt) ~= "table" then error("setmetatable expects nil or a table", 2) end
+    for k in next, mt do
+      if type(k) == "string" and _sub(k, 1, 2) == "__" and k ~= "__index" and k ~= "__newindex" then
+        error("unsupported metamethod: " .. k, 2)
+      end
+    end
+    local clean = {}
+    local idx = _rawget(mt, "__index")
+    if idx ~= nil then
+      if type(idx) ~= "table" and type(idx) ~= "function" then error("bad __index metamethod", 2) end
+      clean.__index = idx
+    end
+    local newidx = _rawget(mt, "__newindex")
+    if newidx ~= nil then
+      if type(newidx) ~= "table" and type(newidx) ~= "function" then error("bad __newindex metamethod", 2) end
+      clean.__newindex = newidx
+    end
+    return _setmetatable(t, clean)
+  end
   local env = {
     math = copy(math), string = copy(string), table = copy(table), utf8 = copy(utf8),
     pairs = pairs, next = next, ipairs = ipairs, type = type,
     tonumber = tonumber, tostring = tostring, assert = assert, error = error, select = select,
+    setmetatable = safe_setmetatable,
     print = function(...) printed = true; if bytes < cap then local t = pack(...); emit(fmt(t.n, t)) end end,
   }
   local fn, err = load("return \n" .. src, "=lua", "t", env)

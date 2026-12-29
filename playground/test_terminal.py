@@ -70,6 +70,26 @@ print(total)
     _assert_output(_run_json(code), "55")
 
 
+def test_class_constructor() -> None:
+    code = """
+local Counter = {}
+Counter.__index = Counter
+
+function Counter.new(value)
+  return setmetatable({ value = value }, Counter)
+end
+
+function Counter:add(delta)
+  self.value = self.value + delta
+  return self.value
+end
+
+local c = Counter.new(10)
+return c:add(5)
+"""
+    _assert_number(_run_json(code), 15)
+
+
 def test_functions() -> None:
     code = """
 local function fib(n)
@@ -138,6 +158,7 @@ def main() -> None:
     for test in (
         test_numeric_expressions,
         test_for_loop,
+        test_class_constructor,
         test_functions,
         test_table,
         test_multiline_print,

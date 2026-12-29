@@ -2,6 +2,8 @@
 
 **Your agents’ memory. All yours.**
 
+> **Version note** — npm currently serves 0.4.2. This branch previews 0.5.0, including Playground, compact Lua cards and ESP32 memory packs. To try the new features, [build the local package](#tests-and-local-packaging). Run the examples below with `node cli.js` in the repository in place of `npx dugerior`.
+
 ```sh
 npx dugerior
 ```
@@ -86,7 +88,7 @@ npx dugerior setup
 Setup lists detected clients and asks before changing settings. It supports Claude Code, Codex, Cursor, Gemini CLI, Antigravity and Claude Desktop on macOS. Start a new session after setup.
 
 - Default memory folder: `~/dugerior` (override with `--notes "/path/to/memory"`).
-- Generic MCP stdio command: `npx --yes dugerior@0.5.0 mcp`. Only connect trusted clients, since the server also exposes write/delete tools.
+- Generic MCP stdio command for the preview is `node /absolute/path/to/dugerior/cli.js mcp`. Only connect trusted clients, since the server also exposes write/delete tools.
 - Inspect from the terminal: `npx dugerior brief`, `npx dugerior status`, `npx dugerior discover`, `npx dugerior history`.
 - Disconnect: `npx dugerior remove` (notes and Obsidian plugins stay in place).
 
@@ -108,6 +110,8 @@ Reload the vault and enable **Dugerior** in **Settings → Community plugins**.
 | Open Playground | Interactive 3D stage for `braking` and `projectile`, stage-to-memory link HUD, and one-click **Run in Playground** from any note with a `rerun` card. |
 | Open findings | The chain of claims behind a contradiction, conclusion, or missing link. |
 | Open system workspace | Recent changes, plus Linux status and saved Lua programs when connected to an ESP32. |
+| Publish Memory | Save selected ESP32 notes to a local archive through the desktop bridge. Nothing is uploaded. |
+| Import Memory | Preview a memory archive and confirm before writing new notes to the connected board. |
 
 ## ESP32
 
