@@ -217,15 +217,166 @@ register_experiment(
 )
 
 
+def _validate_orbit(v_ratio_s, tilt_s, samples_s):
+    v_ratio, tilt_deg, samples = float(v_ratio_s), float(tilt_s), int(samples_s)
+    if not (0.2 <= v_ratio <= 2.5 and 0 <= tilt_deg <= 85 and 2 <= samples <= 65536 and samples % 2 == 0):
+        raise ValueError("Use 0.2 <= v_ratio <= 2.5, 0 <= tilt_deg <= 85, even samples 2..65536")
+    return v_ratio, tilt_deg, samples
+
+
+def _compute_orbit(torch, device, v_ratio, tilt_deg, samples):
+    # 2-body Newtonian gravity (mu = 1, r0 = 1, v_circ = 1, v_esc = sqrt(2)) via Velocity-Verlet.
+    v = v_ratio * torch.linspace(0.92, 1.08, samples, device=device, dtype=torch.float32)
+    spread = torch.linspace(-3.0, 3.0, samples, device=device, dtype=torch.float32)
+    tilt = torch.clamp(tilt_deg + spread, 0.0, 85.0) * (math.pi / 180.0)
+
+    rx = torch.ones(samples, device=device, dtype=torch.float32)
+    ry = torch.zeros_like(rx)
+    rz = torch.zeros_like(rx)
+    vx = torch.zeros_like(rx)
+    vy = v * torch.cos(tilt)
+    vz = v * torch.sin(tilt)
+
+    dt = 0.04
+    r_crash = 0.35
+    steps = 240
+    if samples > 12:
+        sel_idx = torch.linspace(0, samples - 1, 12, device=device).round().long()
+    else:
+        sel_idx = torch.arange(samples, device=device)
+    record_steps = {round(i * steps / 47) for i in range(48)}
+
+    r = torch.sqrt(rx * rx + ry * ry + rz * rz + 1e-12)
+    inv_r3 = 1.0 / (r * r * r + 1e-6)
+    ax, ay, az = -rx * inv_r3, -ry * inv_r3, -rz * inv_r3
+    min_r = r.clone()
+    max_r = r.clone()
+    alive = torch.ones(samples, device=device, dtype=torch.bool)
+
+    hist_x = [rx[sel_idx]]
+    hist_y = [ry[sel_idx]]
+    hist_z = [rz[sel_idx]]
+
+    for step in range(1, steps + 1):
+        step_dt = alive.to(torch.float32) * dt
+        vx = vx + 0.5 * step_dt * ax
+        vy = vy + 0.5 * step_dt * ay
+        vz = vz + 0.5 * step_dt * az
+        rx = rx + step_dt * vx
+        ry = ry + step_dt * vy
+        rz = rz + step_dt * vz
+        r = torch.sqrt(rx * rx + ry * ry + rz * rz + 1e-12)
+        inv_r3 = 1.0 / (r * r * r + 1e-6)
+        ax, ay, az = -rx * inv_r3, -ry * inv_r3, -rz * inv_r3
+        vx = vx + 0.5 * step_dt * ax
+        vy = vy + 0.5 * step_dt * ay
+        vz = vz + 0.5 * step_dt * az
+        min_r = torch.minimum(min_r, r)
+        max_r = torch.maximum(max_r, r)
+        alive = alive & (r >= r_crash)
+        if step in record_steps:
+            hist_x.append(rx[sel_idx])
+            hist_y.append(ry[sel_idx])
+            hist_z.append(rz[sel_idx])
+
+    energy = 0.5 * (vx * vx + vy * vy + vz * vz) - 1.0 / r
+    crashed_mask = ~alive
+    escaped_mask = alive & (energy >= 0.0)
+    bound_mask = alive & (energy < 0.0)
+
+    data = dict(
+        experiment="orbit",
+        device=device,
+        v_ratio=v_ratio,
+        tilt_deg=tilt_deg,
+        samples=samples,
+        bound_orbits=int(bound_mask.sum().item()),
+        escaped=int(escaped_mask.sum().item()),
+        crashed=int(crashed_mask.sum().item()),
+        min_periapsis=round(float(min_r.min().item()), 4),
+        max_apoapsis=round(float(max_r.max().item()), 4),
+        model="2-body Newtonian Verlet, v_esc=1.414",
+    )
+    return data, (torch, hist_x, hist_y, hist_z, sel_idx, crashed_mask, escaped_mask)
+
+
+def _plot_orbit(data, state):
+    torch, hist_x, hist_y, hist_z, sel_idx, crashed_mask, escaped_mask = state
+    xs = torch.stack(hist_x, dim=1)
+    ys = torch.stack(hist_y, dim=1)
+    zs = torch.stack(hist_z, dim=1)
+    rad = torch.sqrt(xs * xs + ys * ys + zs * zs + 1e-12)
+    scale = torch.where(rad > 4.0, 4.0 / rad, torch.ones_like(rad))
+    xs = (xs * scale).tolist()
+    ys = (ys * scale).tolist()
+    zs = (zs * scale).tolist()
+    crashed_sel = crashed_mask[sel_idx].tolist()
+    escaped_sel = escaped_mask[sel_idx].tolist()
+    orbits = []
+    for ox, oy, oz, is_crashed, is_escaped in zip(xs, ys, zs, crashed_sel, escaped_sel):
+        status = "crashed" if is_crashed else ("escaped" if is_escaped else "bound")
+        pts = [[round(px, 3), round(py, 3), round(pz, 3)] for px, py, pz in zip(ox, oy, oz)]
+        orbits.append({"status": status, "pts": pts})
+    data["orbits"] = orbits
+
+
+def _export_orbit(lua, torch, device, data):
+    # Only trusted Lua serializes the numeric snapshot. Never load Markdown as code.
+    condition = f"v={_fmt_num(data['v_ratio'])} v_circ, tilt={_fmt_num(data['tilt_deg'])} deg, n={data['samples']}, {device}"
+    result = f"bound {data['bound_orbits']}/{data['samples']}, escaped {data['escaped']}, crashed {data['crashed']}"
+    rerun = f"return orbit({_fmt_num(data['v_ratio'])}, {_fmt_num(data['tilt_deg'])}, {data['samples']})"
+    fields = lua.eval("""function(cond, res, vr, tilt, n, bound, esc, crash, rerun)
+      return string.format([[
+  condition = %q,
+  result = %q,
+  v_ratio = %.4f,
+  tilt_deg = %.4f,
+  samples = %d,
+  bound_orbits = %d,
+  escaped = %d,
+  crashed = %d,
+  rerun = %q,
+]], cond, res, vr, tilt, n, bound, esc, crash, rerun)
+    end""")(
+        condition,
+        result,
+        data["v_ratio"],
+        data["tilt_deg"],
+        data["samples"],
+        data["bound_orbits"],
+        data["escaped"],
+        data["crashed"],
+        rerun,
+    )
+    return (
+        '```lua dugerior\nreturn {\n  summary = "Simulated 2-body orbit v1, Verlet",\n'
+        + fields + '}\n```\n\n[[orbit-model]]\n\n'
+        f"PyTorch {torch.__version__}, {device}. 2-body Newtonian Verlet (mu=1, r0=1, v_esc=1.414).\n"
+    )
+
+
+register_experiment(
+    "orbit",
+    pattern=re.compile(
+        rf"return\s+orbit\s*\(\s*({NUMBER})\s*,\s*({NUMBER})\s*,\s*([1-9][0-9]{{0,4}})\s*\)",
+        re.ASCII,
+    ),
+    validate_args=_validate_orbit,
+    compute=_compute_orbit,
+    build_plot=_plot_orbit,
+    export_card=_export_orbit,
+)
+
+
 def _parse_experiment(code):
     if not isinstance(code, str) or len(code) > 128:
-        raise ValueError("Expected return braking(speed, limit, samples) or return projectile(speed, angle_deg, samples)")
+        raise ValueError("Expected return braking(...), return projectile(...), or return orbit(...)")
     text = code.strip()
     for spec in EXPERIMENTS.values():
         match = spec["pattern"].fullmatch(text)
         if match:
             return spec, spec["validate"](*match.groups())
-    raise ValueError("Expected return braking(speed, limit, samples) or return projectile(speed, angle_deg, samples)")
+    raise ValueError("Expected return braking(...), return projectile(...), or return orbit(...)")
 
 
 def validate(code):

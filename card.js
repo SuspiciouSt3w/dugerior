@@ -16,7 +16,7 @@ function parseCard(prefix) {
   const lines = block[1].split('\n');
   for (const [i, line] of lines.entries()) {
     if (i < lines.length - 1 && !line.trimEnd().endsWith(',')) return;
-    const metric = /^ *(speed_m_s|limit_m|samples_per_group|low_friction_pass|high_friction_pass|angle_deg|samples|min_range_m|max_range_m|max_height_m) *= *(\d{1,5}(?:\.\d{1,4})?),? *$/.exec(line);
+    const metric = /^ *(speed_m_s|limit_m|samples_per_group|low_friction_pass|high_friction_pass|angle_deg|samples|min_range_m|max_range_m|max_height_m|v_ratio|tilt_deg|bound_orbits|escaped|crashed) *= *(\d{1,5}(?:\.\d{1,4})?),? *$/.exec(line);
     if (metric) {
       if (Object.hasOwn(card, metric[1])) return;
       card[metric[1]] = Number(metric[2]);
@@ -76,6 +76,7 @@ const STRING_FIELDS = ['summary', 'condition', 'result', 'evidence', 'next', 're
 const NUMERIC_FIELDS = [
   'speed_m_s', 'limit_m', 'samples_per_group', 'low_friction_pass', 'high_friction_pass',
   'angle_deg', 'samples', 'min_range_m', 'max_range_m', 'max_height_m',
+  'v_ratio', 'tilt_deg', 'bound_orbits', 'escaped', 'crashed',
 ];
 const ALLOWED_FIELDS = new Set([...STRING_FIELDS, ...NUMERIC_FIELDS]);
 

@@ -210,12 +210,26 @@ async function verify() {
       inputEl.value = 'help';
       inputEl.onkeydown({ key: 'Enter', preventDefault() {} });
       assert.match(logText, /projectile/i);
+      assert.match(logText, /orbit\(/i);
       assert.match(logText, /colab gpu/i);
       assert.match(logText, /\bssh\b/i);
       inputEl.value = 'save';
       inputEl.onkeydown({ key: 'Enter', preventDefault() {} });
       assert.equal(createdFiles.length, 1);
       assert.match(createdFiles[0][0], /^projectile-\d+\.md$/);
+      // Orbit 3D rendering and readout
+      const orbitFramesBefore = lineFrames.length;
+      assert.equal(play.setResult({
+        experiment: 'orbit', device: 'mps', v_ratio: 1.0, tilt_deg: 25, samples: 4096,
+        bound_orbits: 4000, escaped: 64, crashed: 32,
+        orbits: [
+          { status: 'bound', pts: [[1, 0, 0], [0, 0.9, 0.42], [-1, 0, 0]] },
+          { status: 'escaped', pts: [[1, 0, 0], [1.5, 2.0, 0.9], [2.4, 3.1, 1.2]] },
+          { status: 'crashed', pts: [[1, 0, 0], [0.5, 0.2, 0.1], [0.2, 0.05, 0]] },
+        ],
+      }, 'return orbit(1.0, 25, 4096)'), true);
+      assert.deepEqual(readoutSpans, ['Bound  4000/4096', 'Escaped  64', 'Crashed  32']);
+      assert.ok(lineFrames.length > orbitFramesBefore && lineFrames.at(-1).length > 350, 'orbit must render crash ring, equatorial shadows, and 3D orbital paths');
       // Braking rendering stays working
       assert.equal(play.setResult({
         experiment: 'braking', device: 'cpu', samples_per_group: 4,

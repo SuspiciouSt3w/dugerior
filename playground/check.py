@@ -14,8 +14,8 @@ from experiment import (
     _classify_ssh_error,
 )
 
-assert set(EXPERIMENTS) >= {"braking", "projectile"}
-for exp_name in ("braking", "projectile"):
+assert set(EXPERIMENTS) >= {"braking", "projectile", "orbit"}
+for exp_name in ("braking", "projectile", "orbit"):
     spec = EXPERIMENTS[exp_name]
     assert spec["name"] == exp_name
     for key in ("validate", "compute", "plot", "export"):
@@ -34,6 +34,11 @@ for invalid in (
     "return projectile(20, 45, 3)",
     "return projectile(20, 45, 65538)",
     "return projectile(20, 45, 1024); os.execute('id')",
+    "return orbit(0.1, 25, 1024)",
+    "return orbit(2.6, 25, 1024)",
+    "return orbit(1.0, 86, 1024)",
+    "return orbit(1.0, 25, 3)",
+    "return orbit(1.0, 25, 65538)",
 ):
     try:
         validate(invalid)
@@ -75,6 +80,26 @@ assert len(proj_note) < 640
 
 small_proj, _ = experiment("return projectile(15, 30, 4)", plot=True)
 assert len(small_proj["trajectories"]) == 4
+
+orbit_job = "return orbit(1.0, 25, 1024)"
+orbit_data, orbit_note = experiment(orbit_job, export=True, plot=True)
+orbit_cpu, _ = experiment(orbit_job, device="cpu", plot=True)
+assert orbit_data["experiment"] == "orbit"
+assert orbit_data["bound_orbits"] == 1024 and orbit_data["escaped"] == 0 and orbit_data["crashed"] == 0
+assert orbit_data["bound_orbits"] == orbit_cpu["bound_orbits"]
+assert orbit_data["escaped"] == orbit_cpu["escaped"] and orbit_data["crashed"] == orbit_cpu["crashed"]
+for key in ("min_periapsis", "max_apoapsis"):
+    assert math.isclose(orbit_data[key], orbit_cpu[key], rel_tol=1e-3, abs_tol=1e-3), (key, orbit_data[key], orbit_cpu[key])
+assert len(orbit_data["orbits"]) == 12
+assert all(o["status"] == "bound" and len(o["pts"]) == 48 for o in orbit_data["orbits"])
+assert len(json.dumps(orbit_data)) < 65536
+assert "[[orbit-model]]" in orbit_note and "condition = " in orbit_note and "result = " in orbit_note
+assert 'rerun = "return orbit(1, 25, 1024)",' in orbit_note and len(orbit_note) < 640
+
+esc_data, _ = experiment("return orbit(1.6, 20, 256)")
+assert esc_data["escaped"] == 256 and esc_data["bound_orbits"] == 0 and esc_data["crashed"] == 0
+crash_data, _ = experiment("return orbit(0.4, 15, 256)")
+assert crash_data["crashed"] == 256 and crash_data["bound_orbits"] == 0 and crash_data["escaped"] == 0
 
 assert parse_target("return braking(4, 2, 1024)") == ("local", None, "return braking(4, 2, 1024)")
 assert parse_target("gpu return braking(4, 2, 1024)") == ("local", "gpu", "return braking(4, 2, 1024)")

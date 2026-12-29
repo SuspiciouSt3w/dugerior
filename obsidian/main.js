@@ -8009,6 +8009,51 @@ class PlaygroundView extends Sekme {
         c.restore();
       };
       if (!result) return compass();
+      if (result.experiment === "orbit" && Array.isArray(result.orbits)) {
+        const orbits = result.orbits.filter(o => o && Array.isArray(o.pts) && o.pts.length);
+        if (orbits.length) {
+          let maxR = 1.6;
+          for (const o of orbits) {
+            for (const p of o.pts) {
+              const r = Math.min(4.0, Math.hypot(p[0] || 0, p[1] || 0, p[2] || 0));
+              if (r > maxR) maxR = r;
+            }
+          }
+          const s = 4.6 / maxR;
+          const crashR = 0.35 * s;
+          c.beginPath();
+          c.strokeStyle = "rgba(255,107,122,0.38)";
+          c.lineWidth = 1.2;
+          for (let k = 0; k <= 36; k++) {
+            const th = (k / 36) * Math.PI * 2;
+            const [rx, ry] = xy(crashR * Math.cos(th), crashR * Math.sin(th), 0);
+            if (k === 0) c.moveTo(rx, ry); else c.lineTo(rx, ry);
+          }
+          c.stroke();
+          const [cx, cy] = xy(0, 0, 0);
+          c.beginPath(); c.arc(cx, cy, Math.max(8, crashR * scale * 0.9), 0, 2 * Math.PI); c.fillStyle = "rgba(255,191,105,0.18)"; c.fill();
+          c.beginPath(); c.arc(cx, cy, Math.max(4.2, crashR * scale * 0.48), 0, 2 * Math.PI); c.fillStyle = "#ffbf69"; c.fill();
+          for (const o of orbits) {
+            const color = o.status === "escaped" ? "#ffbf69" : o.status === "crashed" ? "#ff6b7a" : "#57dec4";
+            c.beginPath(); c.strokeStyle = color + "28"; c.lineWidth = 1;
+            o.pts.forEach(([ox, oy], j) => {
+              const [sx, sy] = xy((ox || 0) * s, (oy || 0) * s, 0);
+              if (j === 0) c.moveTo(sx, sy); else c.lineTo(sx, sy);
+            });
+            c.stroke();
+            c.beginPath(); c.strokeStyle = color; c.lineWidth = 1.8;
+            o.pts.forEach(([ox, oy, oz], j) => {
+              const [sx, sy] = xy((ox || 0) * s, (oy || 0) * s, (oz || 0) * s);
+              if (j === 0) c.moveTo(sx, sy); else c.lineTo(sx, sy);
+            });
+            c.stroke();
+            const end = o.pts[o.pts.length - 1];
+            const [ex, ey] = xy((end[0] || 0) * s, (end[1] || 0) * s, (end[2] || 0) * s);
+            c.beginPath(); c.arc(ex, ey, 2.8, 0, 2 * Math.PI); c.fillStyle = color; c.fill();
+          }
+        }
+        return compass();
+      }
       if (result.experiment === "projectile" && Array.isArray(result.trajectories)) {
         const curves = result.trajectories.filter(pts => Array.isArray(pts) && pts.length);
         if (curves.length) {
@@ -8185,12 +8230,18 @@ class PlaygroundView extends Sekme {
       }).catch(() => {});
     };
     const showResult = (parsed, code = "") => {
+      const isOrbit = !!(parsed && typeof parsed === "object" && parsed.experiment === "orbit" && Array.isArray(parsed.orbits));
       const isProjectile = !!(parsed && typeof parsed === "object" && parsed.experiment === "projectile" && Array.isArray(parsed.trajectories));
       const isBraking = !!(parsed && typeof parsed === "object" && typeof parsed.samples_per_group === "number" && Array.isArray(parsed.distances));
-      if (!isProjectile && !isBraking) return false;
+      if (!isOrbit && !isProjectile && !isBraking) return false;
       result = parsed;
       readout.empty();
-      if (isProjectile) {
+      if (isOrbit) {
+        readout.createSpan({ text: "Bound  " + result.bound_orbits + "/" + result.samples });
+        readout.createSpan({ text: "Escaped  " + result.escaped });
+        readout.createSpan({ text: "Crashed  " + result.crashed });
+        if (code) log.setText(code + "  ·  " + result.device + "  ·  orbital mechanics");
+      } else if (isProjectile) {
         readout.createSpan({ text: "Range  " + result.min_range_m + "–" + result.max_range_m + " m" });
         readout.createSpan({ text: "Peak  " + result.max_height_m + " m" });
         readout.createSpan({ text: "Angle  " + result.angle_deg + "°" });
@@ -8202,7 +8253,7 @@ class PlaygroundView extends Sekme {
         readout.createSpan({ text: "Limit  " + result.limit_m + " m" });
         if (code) log.setText(code + "  ·  " + result.device + "  ·  synthetic braking");
       }
-      refreshLinks(isProjectile ? "projectile" : "braking");
+      refreshLinks(isOrbit ? "orbit" : isProjectile ? "projectile" : "braking");
       draw();
       return true;
     };
@@ -8222,7 +8273,7 @@ class PlaygroundView extends Sekme {
       if (code === "stop") { input.value=""; if (!stopJob()) log.setText("Nothing running."); return; }
       if (this.child) return;
       if (code === "clear") { result=null; input.value=""; log.setText(""); readout.empty(); clearLinks(); draw(); return; }
-      if (code === "help") return log.setText("return braking(speed, limit, samples)  ·  return projectile(speed, angle, samples)  ·  gpu / cpu / colab / colab gpu / ssh return ...  ·  local v=4; return v^2  ·  print(...)  ·  Shift+Enter newline  ·  ↑ recall  ·  linux  ·  save to active source / save vault  ·  clear  ·  drag/shift+mid orbit · mid/right/shift+drag pan · scroll zoom · Esc/stop cancel · dblclick reset");
+      if (code === "help") return log.setText("return braking(speed, limit, samples)  ·  return projectile(speed, angle, samples)  ·  return orbit(1.0, 25, 4096)  ·  gpu / cpu / colab / colab gpu / ssh return ...  ·  local v=4; return v^2  ·  print(...)  ·  Shift+Enter newline  ·  ↑ recall  ·  linux  ·  save to active source / save vault  ·  clear  ·  drag/shift+mid orbit · mid/right/shift+drag pan · scroll zoom · Esc/stop cancel · dblclick reset");
       if (code === "save" || code === "save vault") {
         if (!result?.markdown) return log.setText("Run a simulation first.");
         const exp = typeof result.experiment === "string" && /^[a-z0-9_-]+$/i.test(result.experiment) ? result.experiment : "braking";
@@ -8257,7 +8308,7 @@ class PlaygroundView extends Sekme {
       const isGpu = !!(cloudMatch && cloudMatch[1]);
       const isSsh = /^ssh\s+(?!=)/i.test(code);
       const isLocalDevice = /^(?:gpu|cpu)\s+(?!=)/i.test(code);
-      const isExperiment = isCloud || isSsh || isLocalDevice || /\b(braking|projectile)\b/i.test(code);
+      const isExperiment = isCloud || isSsh || isLocalDevice || /\b(braking|projectile|orbit)\b/i.test(code);
       if (isExperiment) { result=null; readout.empty(); clearLinks(); draw(); }
       last=code; input.value=""; log.setText(code+(isSsh ? "  ·  running over SSH…" : isGpu ? "  ·  running on Colab GPU…" : isCloud ? "  ·  running on Colab…" : "  ·  running…"));
       const opts = { timeout: isCloud ? 290000 : isSsh ? 200000 : 30000, maxBuffer: 65536 };
@@ -8407,7 +8458,7 @@ var NotSekmesi = class extends Sekme {
         const ic = kutu.createDiv({ cls: "markdown-rendered markdown-preview-view dugerior-metin" });
         ic.createEl("button", { text: "Note info · Ctrl I" }).onclick = () => this.eklenti.info(ad);
         const card = await this.eklenti.kaynak.card(ad, metin);
-        if (PC && typeof card?.rerun === "string" && /^return (braking|projectile)\([0-9., ]+\)$/.test(card.rerun.trim())) {
+        if (PC && typeof card?.rerun === "string" && /^return (braking|projectile|orbit)\([0-9., ]+\)$/.test(card.rerun.trim())) {
           ic.createEl("button", { text: "Run in Playground" }).onclick = async () => {
             await this.eklenti.ac(TUR.play);
             (this.app || this.eklenti.app).workspace.getLeavesOfType?.(TUR.play)?.[0]?.view?.runJob?.(card.rerun);
@@ -8848,7 +8899,7 @@ module.exports = class Dugerior extends Plugin {
         field.createEl("div", { text: value === null ? "Unscored" : String(value) });
       }
       body.createEl("button", { text: "Read full note" }).onclick = () => { modal.close(); this.notAc(name); };
-      if (PC && typeof card?.rerun === "string" && /^return (braking|projectile)\([0-9., ]+\)$/.test(card.rerun.trim())) {
+      if (PC && typeof card?.rerun === "string" && /^return (braking|projectile|orbit)\([0-9., ]+\)$/.test(card.rerun.trim())) {
         body.createEl("button", { text: "Run in Playground" }).onclick = async () => {
           modal.close();
           await this.ac(TUR.play);
