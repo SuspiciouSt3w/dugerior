@@ -1,23 +1,21 @@
 # Dugerior
 
-Dugerior helps AI agents remember what worked and spot conflicting advice. It saves experiences as Markdown files, follows the links between their claims and shows the chain of evidence behind each finding.
+Shared Markdown memory for AI agents. Dugerior traces `=`, `≈`, and `≠` claims to infer contradictions and gaps, minimizes tokens with embedded `lua dugerior` data cards (`memory_brief`, `memory_card`, `memory_info`), and tests claims with bounded PyTorch GPU experiments (`braking`, `projectile`) that save reproducible `condition` / `result` / `rerun` cards linked to notes (`memory_record`).
 
 ## Try it in one command
 
-Use Node.js 18 or later on macOS or Linux, on Intel/AMD x64 or ARM64.
+Requires Node.js 18+ on macOS or Linux (x64 or ARM64).
 
 ```sh
 npx dugerior demo
 ```
 
-The demo creates eight fictional bakery notes in a temporary folder. It finds a contradiction, undoes a deletion and prints the path to an SVG map you can open in a browser. It leaves your notes and agent settings alone.
+The demo runs on eight fictional bakery notes in a temporary folder, finds a contradiction, undoes a deletion, and writes an SVG map without touching your notes or agent settings.
 
 ```text
 contradiction: fast-menu ≠ patience-pays
   because fast-menu = new-year-plan ; new-year-plan = no-shortcuts ; no-shortcuts = patience-pays ; fast-menu ≠ patience-pays
 ```
-
-Three links imply that the two claims agree. Another link says they conflict. You can follow the chain and decide which claim needs a condition or a correction.
 
 ## Connect your agents
 
@@ -25,25 +23,19 @@ Three links imply that the two claims agree. Another link says they conflict. Yo
 npx dugerior setup
 ```
 
-Review the detected clients and file paths before confirming. Then start a new agent session. Supported clients include Claude Code, Codex, Cursor, Gemini CLI, Antigravity and Claude Desktop on macOS.
-
-The default memory folder is `~/dugerior`. To use an existing folder, add `--notes "/path/to/memory"` to setup. Choose a folder you are comfortable sharing with every connected agent.
+Review detected clients and paths before confirming, then start a new session. Supports Claude Code, Codex, Cursor, Gemini CLI, Antigravity and Claude Desktop on macOS. Use `--notes "/path/to/memory"` to pick an existing folder instead of `~/dugerior`.
 
 ## Use Dugerior in Obsidian
-
-For an existing desktop vault, use this setup command instead.
 
 ```sh
 npx dugerior setup --obsidian "/path/to/My Vault"
 ```
 
-Reload the vault and enable **Dugerior** under **Settings → Community plugins**. In the command palette, choose **Dugerior: Open memory map**. The horizontal axis shows success and the vertical axis shows speed. Select a point to inspect its evidence.
+Reload the vault and enable **Dugerior** in **Settings → Community plugins**. Open **Dugerior: Open memory map** to inspect notes and claims, or **Dugerior: Open Playground** to run bounded 3D physics simulations (`braking`, `projectile`) and jump between experiments and linked notes. No ESP32 is required.
 
-The plugin reads from the same memory as your agents. The vault can stay separate. No ESP32 is required. This package does not contain board firmware.
+## Relations and token-saving cards
 
-## Write a relation
-
-Add one of these lines to a note. Plain `[[links]]` connect notes without making a claim.
+Plain `[[links]]` connect notes without making a claim. Put a relation on its own line to record a claim:
 
 | Example | Meaning |
 | --- | --- |
@@ -51,16 +43,28 @@ Add one of these lines to a note. Plain `[[links]]` connect notes without making
 | `Brain-Eq: ≈ [[other-note]]` | They partly agree or depend on a condition. |
 | `Brain-Eq: ≠ [[other-note]]` | They cannot both be true. |
 
+Attach a compact `lua dugerior` data card to any note with `npx dugerior card NOTE "Short summary"` (or MCP `memory_card`) so agents can scan `npx dugerior brief` (`memory_brief`) without loading full note bodies. Cards are parsed as plain data and never executed as code.
+
+## Playground execution targets
+
+With an optional local Python environment (`torch` and `lupa==2.9` in `~/.dugerior/playground`), `npx dugerior play` and `npx dugerior record` support four targets:
+
+- **Local auto**: `return braking(4, 2, 1024)` or `return projectile(20, 45, 1024)` (auto-detects `cuda` → `mps` → `cpu`).
+- **Local explicit**: prefix with `gpu` or `cpu`.
+- **Google Colab CLI**: prefix with `colab` (CPU), `colab gpu` (T4), or `colab gpu:T4|L4|A100` (`DUGERIOR_COLAB=1` for AI tools).
+- **Remote SSH GPU**: prefix with `ssh` (`DUGERIOR_SSH=1` and `DUGERIOR_SSH_HOST`, or Obsidian **Settings → Playground**) for ESP32 or thin-client setups.
+
 ## Inspect or disconnect
 
 ```sh
+npx dugerior brief
 npx dugerior status
 npx dugerior discover
 npx dugerior history
 ```
 
-Run `npx dugerior remove` to disconnect desktop agents. Your notes remain on disk. Remove the optional plugin separately in Obsidian.
+Run `npx dugerior remove` to disconnect desktop agents while keeping your notes on disk.
 
-**Privacy.** Notes are plain text. Connected agents can read and edit them and may send passages to their model providers. Keep passwords and keys out of the memory folder.
+**Privacy.** Notes are plain text. Keep passwords and keys out of the memory folder.
 
-**License.** Apache-2.0 applies to the original code. The package includes the engine source, license and third-party notices.
+**License.** Apache-2.0 applies to the original code. Engine source, license, and third-party notices are included.

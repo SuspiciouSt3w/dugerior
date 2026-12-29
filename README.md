@@ -8,7 +8,7 @@ npx dugerior
 
 See a contradiction in eight fictional notes. The preview runs locally without reading your notes or changing your agent settings. Use Node.js 18+ and npm on macOS or Linux. No account or ESP32 is required.
 
-Dugerior is an experiential logic core for AI agents. It stores experiences in Markdown and shows the evidence behind each conclusion or contradiction. Explore the [memory map in Obsidian](#use-dugerior-in-obsidian) or build the [ESP32 version](#esp32).
+Dugerior is a shared Markdown memory core for AI agents. It traces `=`, `≈`, and `≠` claims to infer contradictions and missing links, minimizes token usage via compact `lua dugerior` data cards (`memory_brief`, `memory_card`, `memory_info`), and tests claims with bounded PyTorch GPU experiments (`braking`, `projectile`) that write reproducible `condition` / `result` / `rerun` cards linked back to notes (`memory_record`). Explore the [memory map in Obsidian](#use-dugerior-in-obsidian) or build the [ESP32 version](#esp32).
 
 Run `npx dugerior setup` to connect your agents. You can review the proposed changes before applying them.
 
@@ -37,94 +37,95 @@ An ordinary `[[link]]` connects two notes. To make a claim, put a relation on it
 
 The engine traces these claims to identify contradictions, conclusions and open questions. Suggested links are ranked by shared neighbors. A high score is a reason to inspect a pair, not a probability. Search matches words.
 
-The [Colab experiment](colab/contradiction.ipynb) shows why two observations about a wet surface can disagree. It replays simulated trials and records the missing condition in temporary notes. The notebook uses scripted decisions and leaves your own memory alone.
+The [Colab experiment](colab/contradiction.ipynb) shows why two observations about a wet surface can disagree. It replays simulated trials and records the missing condition in temporary notes.
+
+## Token-minimizing Lua cards
+
+Any Markdown note can carry a compact `lua dugerior` data block after optional YAML frontmatter. The desktop reader parses only the first 4 KiB as a restricted data table and never executes note contents as code.
+
+```lua dugerior
+return {
+  summary = "Simulated braking v1, mu=0.2..0.9",
+  condition = "v=4 m/s, limit=2 m, mu=0.2..0.9, n=1024, cuda",
+  result = "low 208/512, high 512/512 pass",
+  speed_m_s = 4.0000,
+  limit_m = 2.0000,
+  samples_per_group = 512,
+  low_friction_pass = 208,
+  high_friction_pass = 512,
+  rerun = "return braking(4, 2, 1024)",
+}
+```
+
+- `memory_brief` (`npx dugerior brief [GROUP] [OFFSET]`): scans up to 20 notes with their cards and link/score status without loading note bodies.
+- `memory_card` (`npx dugerior card NOTE SUMMARY`): adds or updates a note’s Lua card while preserving YAML frontmatter, body text, and undo history.
+- `memory_info` (`npx dugerior info NOTE`): returns the parsed card, scores, and direct links without reading the note body.
+- `memory_review` (`npx dugerior review [GROUP]`): counts notes by relation and score status.
+
+## Playground · bounded GPU experiments
+
+[Playground](playground/README.md) runs registered PyTorch experiments (`return braking(speed, limit, samples)` and `return projectile(speed, angle_deg, samples)`) or bounded local numeric Lua. `memory_record` stores the resulting `condition` / `result` / `rerun` card in a new `run-*` note and can optionally link it to an existing note with `-`, `=`, `≈`, or `≠`.
+
+Four execution targets are supported:
+
+| Target | Command prefix | Notes |
+| --- | --- | --- |
+| Local auto | *(none)* | Auto-detects NVIDIA `cuda` → Apple `mps` → `cpu`. |
+| Local explicit | `gpu` / `cpu` | Forces local GPU (`cuda`/`mps`) or `cpu`. |
+| Google Colab CLI | `colab` / `colab gpu` / `colab gpu:T4\|L4\|A100` | Uses the signed-in official Colab CLI (`DUGERIOR_COLAB=1` for AI tools). |
+| Remote SSH GPU | `ssh` | Runs on a remote GPU host via `DUGERIOR_SSH=1` + `DUGERIOR_SSH_HOST` (or Obsidian **Settings → Playground**), useful for ESP32 or thin-client setups. |
 
 ## Connect your agents
 
-Dugerior can serve as a shared, persistent memory core across AI sessions. For example, Claude Code can record a failed experiment and its conditions. In a later session, Codex can retrieve the evidence, check what contradicts it and suggest what to test next. Both agents must point to the same memory folder.
-
-### Claude Duet and ChatGPT Dot
-
-The maintainer has used Dugerior with both **Claude Duet** and **ChatGPT Dot (GPT Dot)** in his own setup. Neither is configured automatically. Access depends on the tools and folder permissions available to each agent. Start with a separate folder containing only test notes.
-
-To check the connection, ask one agent to save a unique phrase in a Dugerior note. In a fresh conversation, ask the other agent to find the note by title and quote the phrase without giving it the answer. Then switch roles.
-
-For clients that support local Model Context Protocol (MCP) servers over stdio, the server command is `npx --yes dugerior@0.4.2 mcp`. Only connect trusted clients, since the server also exposes tools that can edit and delete notes.
-
-Try this prompt in a connected agent:
-
-> Search memory for our last experiment. Compare the two most relevant notes, show the chain of evidence behind any contradiction, and propose one test that could resolve it. Ask before saving anything.
-
-### Automatic setup for supported clients
+Dugerior serves as a shared, persistent memory core across AI sessions. Claude Code can record a failed trial and its conditions; in a later session, Codex can scan `memory_brief`, check contradictions, and propose the next experiment. Both agents point to the same memory folder.
 
 ```sh
 npx dugerior setup
 ```
 
-Setup lists detected clients and asks before changing settings. It supports Claude Code, Codex, Cursor, Gemini CLI, Antigravity and Claude Desktop on macOS. Start a new session after setup. Claude Code loads the `me` note at startup and looks for relevant notes on each prompt. Other clients decide when to use the tools.
+Setup lists detected clients and asks before changing settings. It supports Claude Code, Codex, Cursor, Gemini CLI, Antigravity and Claude Desktop on macOS. Start a new session after setup.
 
-- The default memory folder is `~/dugerior`. Use `--notes "/path/to/memory"` to select another folder.
-- Run `npx dugerior status`, `npx dugerior discover` or `npx dugerior history` to inspect your memory.
-- Run `npx dugerior remove` to disconnect the desktop integration. Notes and Obsidian plugins stay in place.
+- Default memory folder: `~/dugerior` (override with `--notes "/path/to/memory"`).
+- Generic MCP stdio command: `npx --yes dugerior@0.5.0 mcp`. Only connect trusted clients, since the server also exposes write/delete tools.
+- Inspect from the terminal: `npx dugerior brief`, `npx dugerior status`, `npx dugerior discover`, `npx dugerior history`.
+- Disconnect: `npx dugerior remove` (notes and Obsidian plugins stay in place).
 
 **Privacy.** Notes are plain text. Keep passwords and keys out of them. An agent may send the passages it reads to its model provider.
 
 ## Use Dugerior in Obsidian
 
-To install the desktop engine and [plugin](obsidian/README.md) together, choose an existing vault.
+Install the desktop engine and [Obsidian plugin](obsidian/README.md) into an existing vault:
 
 ```sh
 npx dugerior setup --obsidian "/path/to/My Vault"
 ```
 
-Reload the vault and enable **Dugerior** in **Settings → Community plugins**. Setup leaves plugin activation to you and stops if a different version occupies the target folder.
+Reload the vault and enable **Dugerior** in **Settings → Community plugins**.
 
 | Command | What you can inspect |
 | --- | --- |
-| Open memory map | Success on the horizontal axis, speed on the vertical axis. Select a point to read the experience and its relations. |
-| Open findings | The chain of claims behind a contradiction or conclusion. |
-| Open system workspace | Recent changes, plus Linux status and saved Lua programs when connected to an ESP32. Run history requires the local bridge. |
-
-Choose a local bridge or relay in Dugerior settings to read a running board. The plugin does not flash the board or import its notes into the vault.
+| Open memory map | Success on the horizontal axis, speed on the vertical axis. Select a point to inspect its card, evidence, and relations. |
+| Open Playground | Interactive 3D stage for `braking` and `projectile`, stage-to-memory link HUD, and one-click **Run in Playground** from any note with a `rerun` card. |
+| Open findings | The chain of claims behind a contradiction, conclusion, or missing link. |
+| Open system workspace | Recent changes, plus Linux status and saved Lua programs when connected to an ESP32. |
 
 ## ESP32
 
-**Tested on a physical ESP32.** The [open Wi-Fi build](esp32/README.md) booted Linux on a classic ESP32 with 520 KB of RAM and 4 MB of flash. The Dugerior service started, and the board obtained an IP address and responded to a Mac over Wi-Fi.
-
-The test updated only the kernel and root filesystem. It kept the existing bootloader. A fresh installation with the source-built bootloader remains untested on hardware. The installer has only been tested with simulated devices.
-
-**Installation overwrites flash.** Use a spare board with no data you need. No prebuilt firmware is included. Read the [installation guide](esp32/INSTALL-WITH-AI.md) and [hardware test report](esp32/REPORT.md) first.
-
-## Development preview · 0.5
-
-Use `node cli.js info NAME` for a compact card with incoming and outgoing links. `node cli.js review` counts notes by relation and scoring. Plain links assert no claim. A missing score is null and zero is valid. The equivalent agent tools are `memory_info` and `memory_review`.
-
-[Playground](playground/README.md) runs a bounded Lua job locally or in a separate Colab notebook. Optional cards appear at the top of a Markdown file after any frontmatter. The desktop reader inspects the first 4 KiB for a data table and never executes note contents. The C engine can still read the body to index links. Existing notes remain unchanged.
-
-```lua dugerior
-return {
-  summary = "Simulated braking",
-  speed_m_s = 4,
-  samples_per_group = 512,
-  low_friction_pass = 208,
-}
-```
+**Tested on a physical ESP32.** The [open Wi-Fi build](esp32/README.md) booted Linux on a classic ESP32 with 520 KB of RAM and 4 MB of flash, started the Dugerior service, and responded over Wi-Fi. Installation overwrites flash; read the [installation guide](esp32/INSTALL-WITH-AI.md) and [hardware test report](esp32/REPORT.md) first.
 
 ## Tests and local packaging
 
-For development, clone the repository with `git clone https://github.com/SuspiciouSt3w/dugerior.git`. Run `npm test` from the repository root to test the desktop engine, plugin integration and offline package installation. To build and try the local archive, run
+Clone with `git clone https://github.com/SuspiciouSt3w/dugerior.git` and run `npm test` to exercise the card parser, C engine, Obsidian plugin, isolated E2E demo, and offline package build. To build and test the local archive:
 
 ```sh
 npm run pack:local
-npx --offline --yes --package ./dist/dugerior-0.5.0-alpha.1.tgz dugerior demo
+npx --offline --yes --package ./dist/dugerior-0.5.0.tgz dugerior demo
 ```
 
-The archive includes the desktop engine, examples, Obsidian plugin and licenses. ESP32 sources and Colab experiments stay in the repository.
-
-Desktop binaries are included for macOS and Linux on x64 and ARM64. The engine has been tested on Linux x64 and macOS ARM64. Windows requires WSL. In Obsidian 1.16.2 on macOS, the map and findings used the real engine through a test bridge. Linux metrics and Lua files were simulated. Automatic desktop detection and a physical board still need in-app verification.
+Desktop binaries are included for macOS and Linux on x64 and ARM64 (Windows requires WSL).
 
 ## Credits and licensing
 
 [avenoxbeyin](https://github.com/avenoxai/avenoxbeyin) inspired the project. [LinaX(cyd)](https://hackaday.io/project/207415) also runs Linux on a classic ESP32 without extra RAM. Most of the code was written with AI agents under human direction and testing.
 
-The desktop code uses [Apache-2.0](LICENSE). The license does not grant rights to the Dugerior name. See [desktop notices](THIRD_PARTY_LICENSES), [plugin notices](obsidian/THIRD_PARTY_LICENSES) and [ESP32 licenses](esp32/LICENSES.md) for component terms, including the GPL-2.0 Linux kernel.
+The desktop code uses [Apache-2.0](LICENSE). The license does not grant rights to the Dugerior name. See [desktop notices](THIRD_PARTY_LICENSES), [plugin notices](obsidian/THIRD_PARTY_LICENSES) and [ESP32 licenses](esp32/LICENSES.md) for component terms.

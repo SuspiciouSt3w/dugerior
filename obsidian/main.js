@@ -6999,11 +6999,11 @@ function haritaCiz(alan, veri, notAc, info) {
   const fizik = () => {
     const fx = new Float64Array(N), fy = new Float64Array(N);
     for (let i = 0; i < N; i++) {
-      fx[i] = (X[i] - PX[i]) * 0.025;
-      fy[i] = (Y[i] - PY[i]) * 0.025;
+      fx[i] = (X[i] - PX[i]) * 0.045;
+      fy[i] = (Y[i] - PY[i]) * 0.045;
     }
     for (const { a, b } of cizgiler) {
-      const dx = (PX[a] - X[a] - PX[b] + X[b]) * 0.05, dy = (PY[a] - Y[a] - PY[b] + Y[b]) * 0.05, ga = Math.min(1, 5 / komsular[a].size), gb = Math.min(1, 5 / komsular[b].size);
+      const dx = (PX[a] - X[a] - PX[b] + X[b]) * 0.01, dy = (PY[a] - Y[a] - PY[b] + Y[b]) * 0.01, ga = Math.min(1, 5 / komsular[a].size), gb = Math.min(1, 5 / komsular[b].size);
       fx[a] -= dx * ga;
       fy[a] -= dy * ga;
       fx[b] += dx * gb;
@@ -7029,8 +7029,8 @@ function haritaCiz(alan, veri, notAc, info) {
         VX[i] = VY[i] = 0;
         continue;
       }
-      VX[i] = (VX[i] + fx[i]) * 0.72;
-      VY[i] = (VY[i] + fy[i]) * 0.72;
+      VX[i] = (VX[i] + fx[i]) * 0.68;
+      VY[i] = (VY[i] + fy[i]) * 0.68;
       PX[i] += VX[i];
       PY[i] += VY[i];
       hiz = Math.max(hiz, Math.abs(VX[i]), Math.abs(VY[i]), Math.abs(fx[i]) * 3, Math.abs(fy[i]) * 3);
