@@ -2,8 +2,6 @@
 
 **Your agents’ memory. All yours.**
 
-> **Version note** — npm currently serves 0.4.2. This branch previews 0.5.0, including Playground, compact Lua cards and ESP32 memory packs. To try the new features, [build the local package](#tests-and-local-packaging). Run the examples below with `node cli.js` in the repository in place of `npx dugerior`.
-
 ```sh
 npx dugerior
 ```
