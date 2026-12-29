@@ -1,7 +1,7 @@
 {
   "id": "dugerior",
   "name": "Dugerior",
-  "version": "0.1.8",
+  "version": "0.2.0",
   "minAppVersion": "1.11.4",
   "description": "Explore memory, compare experiences and inspect ESP32 system activity and Lua runs. Read-only.",
   "author": "Demir",

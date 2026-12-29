@@ -6565,14 +6565,20 @@ var Kaynak = class {
   async harita(nokta) {
     const cizgi = satirlar(await this.sor("cizgiler"));
     const sayi = (s) => /^-?\d+$/.test(s) ? Number(s) : null, no = /* @__PURE__ */ new Map();
-    const notlar = nokta.map(([, , puan, , ad], i) => {
-      const [, b, h] = /^(-?\d+|-)\/(-?\d+|-)$/.exec(puan) || [];
+    const notlar = nokta.map(([, , rawScore, , ad], i) => {
+      const [, b, h] = /^(-?\d+|-)\/(-?\d+|-)$/.exec(rawScore) || [];
       no.set(ad, i);
-      return { ad, derece: 0, puan: { basari: sayi(b ?? ""), hiz: sayi(h ?? "") } };
+      const puan = { basari: sayi(b ?? ""), hiz: sayi(h ?? "") };
+      const rating = ["unscored", "partial", "scored"][Object.values(puan).filter(Number.isFinite).length];
+      return { ad, derece: 0, puan, rating, relation: "unlinked" };
     });
-    const baglar = cizgi.filter(([a, , b]) => no.has(a) && no.has(b)).map(([a, tur, b]) => {
-      notlar[no.get(a)].derece++;
-      notlar[no.get(b)].derece++;
+    const baglar = cizgi.filter(([a, , b]) => a !== b && no.has(a) && no.has(b)).map(([a, tur, b]) => {
+      for (const name of [a,b]) {
+        const n = notlar[no.get(name)];
+        n.derece++;
+        if (tur !== "-") n.relation = "claims";
+        else if (n.relation === "unlinked") n.relation = "plain";
+      }
       return [no.get(a), no.get(b), tur];
     });
     return { notlar, baglar, eksenler: { yatay: { ad: "success", arti: "successful", eksi: "unsuccessful" }, dikey: { ad: "speed", arti: "fast", eksi: "slow" } } };
@@ -6959,27 +6965,26 @@ function haritaCiz(alan, veri, notAc, info) {
       Y[i] -= OY;
     }
   };
-  const svg = svgEl("svg"), gBag = svgEl("g"), gNokta = svgEl("g"), gEtiket = svgEl("g"), gUc = svgEl("g");
+  const svg = svgEl("svg"), gBag = svgEl("g"), gNokta = svgEl("g"), gEtiket = svgEl("g");
   const izgara = svgEl("path", { class: "izgara" }), eksen = svgEl("path", { class: "eksen" });
   gBag.setAttribute("stroke-width", 0.8);
-  svg.append(izgara, eksen, gBag, gNokta, gEtiket, gUc);
+  svg.append(izgara, eksen, gBag, gNokta, gEtiket);
   alan.append(svg);
-  const uclar = [[dikey.arti, "middle"], [dikey.eksi, "middle"], [yatay.eksi, "start"], [yatay.arti, "end"]].map(([s, y]) => {
-    const t = svgEl("text", { class: "uc", "text-anchor": y });
-    t.textContent = s;
-    gUc.append(t);
-    return t;
-  });
+  const hasSpeed = notlar.some(n => sayiMi(n.puan.hiz)), hasSuccess = notlar.some(n => sayiMi(n.puan.basari));
+  if (hasSpeed || hasSuccess) alan.createDiv({ cls: "dugerior-axis-key",
+    text: [hasSuccess && "→ Success", hasSpeed && "↑ Speed"].filter(Boolean).join("    ") });
   const notYollari = notlar.map(() => []), daireler = [], etiketler = [];
   for (const c of cizgiler) {
-    c.el = svgEl("line", { class: c.tur === "≠" ? "bag zit" : c.tur === "-" && kume[c.a] !== kume[c.b] ? "bag uzak" : "bag" });
+    c.el = svgEl("line", { class: c.tur === "≠" ? "bag zit" : c.tur === "≈" ? "bag partial" :
+      c.tur === "-" ? (kume[c.a] !== kume[c.b] ? "bag plain uzak" : "bag plain") : "bag" });
     notYollari[c.a].push(c.el);
     notYollari[c.b].push(c.el);
     gBag.append(c.el);
   }
-  const puansizHepsi = !notlar.some((n) => sayiMi(n.puan.basari) || sayiMi(n.puan.hiz));
   notlar.forEach((n, i) => {
-    const c = svgEl("circle", { class: puansizHepsi || sayiMi(n.puan.basari) && sayiMi(n.puan.hiz) ? "nokta" : "nokta puansiz", "data-i": i, tabindex: 0, role: "button", "aria-label": n.ad + ", " + puanSatiri(n) });
+    const label = n.ad + ", " + puanSatiri(n) + ", " + LINK_LABELS[n.relation];
+    const c = svgEl("circle", { class: "nokta " + n.rating + " " + n.relation, "data-i": i, tabindex: 0, role: "button", "aria-label": label });
+    const title = svgEl("title"); title.textContent = label; c.append(title);
     if (kume[i] >= 0) c.style.setProperty("--renk", `var(--color-${RENKLER[kume[i] % RENKLER.length]})`);
     const t = svgEl("text", { class: "etiket" });
     t.textContent = etiketMetin[i];
@@ -7082,19 +7087,12 @@ function haritaCiz(alan, veri, notAc, info) {
     for (let i = Math.ceil(-ty / p); i * p + ty <= H; i++) if (i) yolu += `M0 ${ks(i * p + ty)}H${W}`;
     izgara.setAttribute("d", yolu);
     eksen.setAttribute("d", `M${ks(ox)} 0V${H}M0 ${ks(oy)}H${W}`);
-    [[sik(tx, 40, W - 40), 17], [sik(tx, 40, W - 40), H - 9], [10, sik(ty - 7, 40, H - 32)], [W - 10, sik(ty - 7, 40, H - 32)]].forEach(([a, b], n) => {
-      uclar[n].setAttribute("x", a.toFixed(1));
-      uclar[n].setAttribute("y", b.toFixed(1));
-    });
     for (const c of cizgiler) {
       const p = kirp(ex(c.a), ey(c.a), ex(c.b), ey(c.b), W, H);
       c.el.style.display = p ? "" : "none";
       if (p) ["x1", "y1", "x2", "y2"].forEach((a, n) => c.el.setAttribute(a, p[n].toFixed(1)));
     }
-    const buyu = sik(Math.sqrt(z), 0.3, 1) * panel(), R = (i) => r0[i] * buyu, gor = [], kutu = uclar.map((t, n) => {
-      const g = t.textContent.length * 6.6, x = +t.getAttribute("x") - (n < 2 ? g / 2 : n === 3 ? g : 0), y = +t.getAttribute("y");
-      return [x, y - 12, x + g, y + 4, -1];
-    });
+    const buyu = sik(Math.sqrt(z), 0.3, 1) * panel(), R = (i) => r0[i] * buyu, gor = [], kutu = [];
     for (let i = 0; i < N; i++) {
       const x = ex(i), y = ey(i), r = R(i), v = x > -20 && x < W + 20 && y > -20 && y < H + 20;
       daireler[i].style.display = v ? "" : "none";
@@ -7144,9 +7142,12 @@ function haritaCiz(alan, veri, notAc, info) {
   const kenar = (W, H) => Math.max(26, Math.min(W, H) * 0.06);
   const basaDon = () => {
     const W = alan.clientWidth, H = alan.clientHeight, m = kenar(W, H);
-    hk = k0 = Math.min((W - 2 * m) / DW, (H - 2 * m) / DH);
-    htx = W / 2;
-    hty = H / 2;
+    const width = Math.max(1, W - 2 * m), height = Math.max(1, H - 2 * m);
+    k0 = Math.min(width / DW, height / DH);
+    const left = Math.min(...X), right = Math.max(...X), top = Math.min(...Y), bottom = Math.max(...Y);
+    hk = N < 2 ? k0 : Math.min(5 * k0, width / (right - left || 1), height / (bottom - top || 1));
+    htx = W / 2 - hk * (left + right) / 2;
+    hty = H / 2 - hk * (top + bottom) / 2;
     elle = false;
     planla();
   };
@@ -7371,7 +7372,7 @@ function infoKey(e) {
   e.stopPropagation();
   return true;
 }
-var TUR = { harita: "dugerior-harita", not: "dugerior-not", bulgu: "dugerior-bulgu", liste: "dugerior-liste", alan: "dugerior-alan" };
+var TUR = { play: "dugerior-play", harita: "dugerior-harita", not: "dugerior-not", bulgu: "dugerior-bulgu", liste: "dugerior-liste", alan: "dugerior-alan" };
 var Sekme = class extends ItemView {
   constructor(leaf, eklenti) {
     super(leaf);
@@ -7424,6 +7425,124 @@ var Sekme = class extends ItemView {
     if (b.kanit) s.createDiv({ cls: "dugerior-kanit", text: `${aciklama}: ${b.kanit}` });
   }
 };
+class PlaygroundView extends Sekme {
+  getViewType() { return TUR.play; }
+  getDisplayText() { return "Playground"; }
+  getIcon() { return "box"; }
+  yenile() {} // Memory refresh must preserve the current simulation.
+  onClose() { this.child?.kill(); this.observer?.disconnect(); }
+  onOpen() {
+    const root = this.contentEl;
+    root.empty();
+    root.addClass("dg-play");
+    const stage = root.createDiv({ cls: "dg-stage" });
+    const canvas = stage.createEl("canvas", { attr: { "aria-label": "Experiment viewport" } });
+    const readout = stage.createDiv({ cls: "dg-readout" });
+    const terminal = root.createDiv({ cls: "dg-terminal" });
+    const log = terminal.createEl("pre", { attr: { "aria-live": "polite" } });
+    const line = terminal.createDiv();
+    line.createSpan({ text: "lua ›" });
+    const input = line.createEl("input", { attr: { placeholder: "return braking(4, 2, 1024)", "aria-label": "Lua job", spellcheck: "false", maxlength: "128" } });
+    let angle = -.48, zoom = 1, last, result, drag;
+    const draw = () => {
+      const w = stage.clientWidth, h = stage.clientHeight, d = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = w*d; canvas.height = h*d;
+      const c = canvas.getContext("2d");
+      c.scale(d,d);
+      c.translate(w/2,h/2);
+      const scale = Math.min(w,h*1.5)*zoom/13, a = Math.cos(angle), b = Math.sin(angle);
+      const xy = (x,y) => [scale*(x*a-y*b),scale*.56*(x*b+y*a)];
+      const stroke = (x,y,u,v,color,width=1) => {
+        c.beginPath(); c.strokeStyle = color; c.lineWidth = width;
+        c.moveTo(...xy(x,y)); c.lineTo(...xy(u,v)); c.stroke();
+      };
+      for (let i=-80; i<=80; i++) {
+        const ink = i%5 ? "#889bad19" : "#889bad35";
+        stroke(i,-80,i,80,ink); stroke(-80,i,80,i,ink);
+      }
+      const compass = () => {
+        c.save();
+        c.translate(w / 2 - 28, -h / 2 + 28);
+        const r = 15;
+        c.beginPath(); c.arc(0, 0, r + 6, 0, Math.PI * 2);
+        c.fillStyle = 'rgba(128,136,148,0.08)';
+        c.strokeStyle = 'rgba(128,136,148,0.24)';
+        c.lineWidth = 1;
+        c.fill(); c.stroke();
+        const axes = [[a, 0.56 * b, 0.83 * b, '#c97a76'], [-b, 0.56 * a, 0.83 * a, '#7eb08a'], [0, -0.83, 0.56, '#7a9ec2']].sort((u, v) => u[2] - v[2]);
+        c.lineWidth = 1.5; c.lineCap = 'round';
+        for (const [gx, gy, d, col] of axes) {
+          const px = gx * r, py = gy * r, l = Math.hypot(px, py), ux = px / l, uy = py / l;
+          c.globalAlpha = d < 0 ? 0.52 : 0.92; c.strokeStyle = c.fillStyle = col;
+          c.beginPath(); c.moveTo(0, 0); c.lineTo(px - ux * 3, py - uy * 3); c.stroke();
+          c.beginPath(); c.moveTo(px, py); c.lineTo(px - ux * 5 - uy * 2.3, py - uy * 5 + ux * 2.3); c.lineTo(px - ux * 5 + uy * 2.3, py - uy * 5 - ux * 2.3); c.closePath(); c.fill();
+        }
+        c.globalAlpha = 0.7; c.fillStyle = '#9aa3b0'; c.beginPath(); c.arc(0, 0, 1.6, 0, Math.PI * 2); c.fill();
+        c.restore();
+      };
+      if (!result) return compass();
+      const max = Math.max(result.limit_m,...result.distances.flat());
+      const x = m => m/max*9-4.5;
+      stroke(x(0),-3,x(0),3,"#afbecb",1.5);
+      stroke(x(result.limit_m),-3,x(result.limit_m),3,"#ffbf69",2);
+      for (const [group,values] of result.distances.entries()) {
+        const color = group ? "#57dec4" : "#b19aff";
+        values.forEach((distance,i) => {
+          const y = (group ? .5 : -2.5) + 2*(i+.5)/values.length;
+          stroke(x(0),y,x(distance),y,color+"40",1.5);
+          c.beginPath(); c.arc(...xy(x(distance),y),2.3,0,2*Math.PI); c.fillStyle=color; c.fill();
+        });
+      }
+      compass();
+    };
+    canvas.onpointerdown = e => { drag=e.clientX; canvas.setPointerCapture(e.pointerId); };
+    canvas.onpointermove = e => { if (drag !== undefined) { angle+=(e.clientX-drag)*.007; drag=e.clientX; draw(); } };
+    canvas.onlostpointercapture = () => { drag=undefined; };
+    canvas.ondblclick = () => { angle=-.48; zoom=1; draw(); };
+    canvas.onwheel = e => { e.preventDefault(); zoom=Math.max(.4,Math.min(5,zoom*Math.exp(-e.deltaY*.002))); draw(); };
+    this.observer = new ResizeObserver(draw);
+    this.observer.observe(stage);
+    input.onkeydown = e => {
+      if (e.key === "ArrowUp" && last) { input.value=last; e.preventDefault(); }
+      if (e.key !== "Enter" || this.child) return;
+      e.preventDefault();
+      const code = input.value.trim();
+      if (!code) return;
+      if (code === "clear") { result=null; input.value=""; log.setText(""); readout.empty(); draw(); return; }
+      if (code === "help") return log.setText("return braking(speed m/s, limit m, even samples)  ·  ↑ recall  ·  save to vault  ·  clear  ·  drag to rotate");
+      if (code === "save") {
+        if (!result?.markdown) return log.setText("Run a simulation first.");
+        const file = "braking-" + Date.now() + ".md";
+        input.value="";
+        this.app.vault.create(file, result.markdown).then(() => log.setText("Saved in this vault · "+file), e=>log.setText(e.message));
+        return;
+      }
+      if (!PC) return log.setText("Local simulation requires desktop.");
+      const home = path.join(os.homedir(), ".dugerior");
+      const python = process.env.DUGERIOR_PYTHON || path.join(home,"playground","bin","python");
+      const script = path.join(home,"app","playground","experiment.py");
+      if (!path.isAbsolute(python) || !fs.existsSync(python) || !fs.existsSync(script)) return log.setText("Install the optional Playground environment first.");
+      result=null; readout.empty(); draw();
+      last=code; input.value=""; log.setText(code+"  ·  running…");
+      this.child = execFile(python, ["-I","-B",script,"--plot"], {timeout:30000,maxBuffer:65536}, (err,out,stderr) => {
+        this.child=null;
+        if (err) return log.setText(stderr.trim().split("\n").pop() || "Simulation failed.");
+        try {
+          result=JSON.parse(out);
+          readout.empty();
+          for (const [label,value] of [["Low",result.low_friction_pass],["High",result.high_friction_pass]]) {
+            readout.createSpan({text:label+" friction  "+value+"/"+result.samples_per_group});
+          }
+          readout.createSpan({text:"Limit  "+result.limit_m+" m"});
+          log.setText(code+"  ·  "+result.device+"  ·  synthetic braking");
+          draw();
+        } catch { log.setText("Invalid simulation output."); }
+      });
+      this.child.stdin.on("error",()=>{});
+      this.child.stdin.end(code);
+    };
+  }
+}
 var HaritaSekmesi = class extends Sekme {
   getViewType() {
     return TUR.harita;
@@ -7659,6 +7778,8 @@ var AlanSekmesi = class extends Sekme {
     return yer;
   }
 };
+const LINK_LABELS = { unlinked: "No links", plain: "Plain links only", claims: "Has claims" };
+const SCORE_LABELS = { unscored: "No scores", partial: "One score", scored: "Both scores" };
 var ListeSekmesi = class extends Sekme {
   constructor(leaf, eklenti) {
     super(leaf, eklenti);
@@ -7679,10 +7800,36 @@ var ListeSekmesi = class extends Sekme {
   }
   yenile(zorla) {
     return this.doldur(async () => {
-      const noktalar = await this.eklenti.veri(zorla).noktalar;
+      const data = this.eklenti.veri(zorla);
+      const noktalar = await data.noktalar;
       return (kutu) => {
+        const filters = kutu.createDiv({ cls: "dugerior-filters" });
+        const select = (label, labels, key) => {
+          const el = filters.createEl("select", { attr: { "aria-label": label } });
+          for (const [value, text] of Object.entries({ all: label, ...labels })) el.createEl("option", { text, attr: { value } });
+          el.value = this[key] || "all";
+          el.disabled = true;
+          el.onchange = () => { this[key] = el.value; refresh(); };
+          return el;
+        };
+        const links = select("All links", LINK_LABELS, "linkFilter");
+        const scores = select("All scores", SCORE_LABELS, "scoreFilter");
+        const status = filters.createEl("small", { text: "Loading links…", attr: { role: "status" } });
+        const rows = new Map();
+        let graph;
+        const refresh = () => {
+          let count = 0;
+          for (const n of graph.notlar) {
+            const visible = (links.value === "all" || n.relation === links.value) &&
+              (scores.value === "all" || n.rating === scores.value);
+            rows.get(n.ad).hidden = !visible;
+            if (visible) count++;
+          }
+          status.setText(count + " of " + rows.size + " notes");
+        };
         for (const ad of noktalar.map((n) => n[4]).sort((a, b) => a.localeCompare(b, "tr", { numeric: true }))) {
           const s = kutu.createDiv({ cls: "tree-item-self nav-file-title is-clickable dugerior-satir", text: ad });
+          rows.set(ad, s);
           s.dataset.ad = ad;
           s.title = "Ctrl I · Inspect links without opening the note";
           s.tabIndex = 0;
@@ -7692,6 +7839,11 @@ var ListeSekmesi = class extends Sekme {
             if (e.key === "Enter") s.click();
           };
         }
+        data.harita.then(h => {
+          graph = h;
+          links.disabled = scores.disabled = false;
+          refresh();
+        }, () => status.setText("Links unavailable · showing all notes"));
         this.isaretle(this.eklenti.acikNot);
       };
     });
@@ -7710,14 +7862,16 @@ module.exports = class Dugerior extends Plugin {
     this.registerView(TUR.harita, (l) => new HaritaSekmesi(l, this));
     this.registerView(TUR.not, (l) => new NotSekmesi(l, this));
     this.registerView(TUR.bulgu, (l) => new BulguSekmesi(l, this));
+    this.registerView(TUR.play, (l) => new PlaygroundView(l, this));
     this.registerView(TUR.alan, (l) => new AlanSekmesi(l, this));
     this.registerView(TUR.liste, (l) => new ListeSekmesi(l, this));
     // Leave the current layout intact until the user opens a Dugerior view.
-    this.addRibbonIcon("brain-circuit", `${this.manifest.name}: memory map`, () => this.ac(TUR.harita));
+    this.addRibbonIcon("orbit", `${this.manifest.name}: memory map`, () => this.ac(TUR.harita));
     this.addCommand({ id: "harita", name: "Open memory map", callback: () => this.ac(TUR.harita) });
     this.addCommand({ id: "liste", name: "Browse experiences", callback: () => this.listeAc(true) });
     this.addCommand({ id: "bulgular", name: "Open findings", callback: () => this.ac(TUR.bulgu) });
-    this.addRibbonIcon("terminal", `${this.manifest.name}: system workspace`, () => this.ac(TUR.alan));
+    this.addRibbonIcon("box", `${this.manifest.name}: Playground`, () => this.ac(TUR.play));
+    this.addCommand({ id: "playground", name: "Open Playground", callback: () => this.ac(TUR.play) });
     this.addCommand({ id: "alan", name: "Open system workspace", callback: () => this.ac(TUR.alan) });
     this.addCommand({ id: "yenile", name: "Refresh from source", callback: () => this.hepsiniYenile() });
     this.addSettingTab(new Ayarlar(this.app, this));
@@ -7729,12 +7883,18 @@ module.exports = class Dugerior extends Plugin {
   veri(zorla) {
     if (zorla || !this.sonVeri) {
       this.an = Date.now();
-      const k = this.kaynak, noktalar = k.noktalar(), harita = noktalar.then((n) => k.harita(n)), bulgular = harita.then(() => k.bulgular());
-      const is = { noktalar, harita, bulgular };
+      const k = this.kaynak, noktalar = k.noktalar(), harita = noktalar.then((n) => k.harita(n));
+      let findings;
+      const reset = () => { if (this.sonVeri === is) this.sonVeri = null; };
+      const is = { noktalar, harita, get bulgular() {
+        if (!findings) {
+          findings = harita.then(() => k.bulgular());
+          findings.catch(reset);
+        }
+        return findings;
+      } };
       this.sonVeri = is;
-      for (const p of Object.values(is)) p.catch(() => {
-        if (this.sonVeri === is) this.sonVeri = null;
-      });
+      harita.catch(reset);
     }
     return this.sonVeri;
   }
@@ -7787,11 +7947,29 @@ module.exports = class Dugerior extends Plugin {
       if (i < 0) return body.setText("Note no longer in the map.");
       modal.titleEl.setText(name);
       body.empty();
-      const [, , scores, chunks] = points[i];
-      body.createEl("p", { text: chunks + " chunks · success/speed " + scores });
+      const n = graph.notlar[i];
+      body.createEl("p", { text: points[i][3] + " chunks · " + LINK_LABELS[n.relation] });
+      if (PC && this.kaynak.ayar.kaynak === "klasor") {
+        const home = path.join(os.homedir(), ".dugerior");
+        const reader = path.join(home, "app", "card.js");
+        if (fs.existsSync(reader)) {
+          const { notes } = JSON.parse(fs.readFileSync(path.join(home, "config.json"), "utf8"));
+          const card = require(reader).readCard(notes, name);
+          if (card) for (const [key, value] of Object.entries(card)) {
+            body.createEl("p", { text: key[0].toUpperCase() + key.slice(1).replaceAll("_"," ") + ": " + value });
+          }
+        }
+      }
+      const metrics = body.createDiv({ cls: "dugerior-metrics" });
+      for (const [label, value] of [["Success", n.puan.basari], ["Speed", n.puan.hiz]]) {
+        const field = metrics.createDiv();
+        field.createEl("small", { text: label });
+        field.createEl("div", { text: value === null ? "Unscored" : String(value) });
+      }
       body.createEl("button", { text: "Read full note" }).onclick = () => { modal.close(); this.notAc(name); };
       const edges = graph.baglar.filter(([a, b]) => a === i || b === i);
       body.createEl("h4", { text: "Direct links (" + edges.length + ")" });
+      if (!edges.length) body.createEl("p", { text: "No incoming or outgoing links. This note stands alone." });
       for (const [a,b,mark] of edges) {
         const target = graph.notlar[a === i ? b : a].ad;
         const row = body.createDiv({ cls: "dugerior-bulgu" });

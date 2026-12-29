@@ -11,3 +11,7 @@ The desktop plugin reads the installed engine and memory location from your loca
 The existing plugin and its board credentials stay separate. Disable the earlier plugin if it is still active. Select your connection again in Dugerior settings.
 
 Dugerior code is covered by the [repository license](../LICENSE). The bundle includes [third-party libraries](THIRD_PARTY_LICENSES).
+
+The orbit opens Memory map. Press Ctrl+I on a note to inspect its scores and links. Desktop folder mode also shows a compact Lua card when present. The list filters connections and scores independently. A missing score differs from zero.
+
+The cube opens Playground. With the optional local Python environment installed, enter `return braking(4, 2, 1024)`. Drag to rotate, scroll to zoom and double-click to reset. Purple and green dots show sampled stopping distances on low and high friction surfaces. The orange line marks the limit. Type `save` to create a compact snapshot in the current vault or `clear` to reset the view. The system workspace remains in the command palette.

@@ -30,6 +30,10 @@ async function verify() {
     '--notes', path.resolve('.dugerior/app/my-notes')], { encoding: 'utf8' });
   assert.match(overlap.stderr, /outside the Dugerior installation folder/);
   assert.equal(fs.existsSync('.dugerior'), false);
+  const example = path.join(notes, 'fast-menu.md');
+  fs.writeFileSync(example, fs.readFileSync(example,'utf8').replace('# Fast menu', [
+    '```lua dugerior','return {','  summary = "Oven trial",','}','```','# Fast menu'
+  ].join('\n')));
   const first = setup();
   assert.equal(first.status, 0, first.stderr);
   const dir = path.join(config, 'plugins', 'dugerior');
@@ -42,10 +46,12 @@ async function verify() {
   const mod = {};
   new Function('require', 'module', fs.readFileSync(modulePath, 'utf8'))(id => id === 'obsidian' ? stub : require(id), mod);
   const plugin = new mod.exports();
-  const views = new Map();
+  const views = new Map(), icons = [];
   Object.assign(plugin, { app: { loadLocalStorage() {}, workspace: { on() {} } }, manifest: { name: 'Dugerior' },
-    loadData: async () => ({}), registerView: (k,v) => views.set(k,v), addRibbonIcon() {}, addCommand() {}, addSettingTab() {}, registerEvent() {} });
+    loadData: async () => ({}), registerView: (k,v) => views.set(k,v), addRibbonIcon(icon) { icons.push(icon); }, addCommand() {}, addSettingTab() {}, registerEvent() {} });
   await plugin.onload();
+  assert.deepEqual(icons, ['orbit','box']);
+  assert.equal(views.get('dugerior-play')({}).getIcon(), 'box');
   const source = plugin.kaynak;
   const map = await source.harita(await source.noktalar());
   assert.equal(map.notlar.length, 8);
@@ -53,11 +59,11 @@ async function verify() {
   for (const mark of ['=', '≈', '≠']) assert.ok(map.baglar.some(edge => edge[2] === mark));
   assert.ok((await source.bulgular()).celiski.length);
   assert.match(await source.not('fast-menu'), /Ten products/);
-  const buttons = [];
+  const buttons = [], paragraphs = [];
   let title, opened = false;
   const pane = {
     setText() {}, empty() { buttons.length = 0; }, createDiv() { return pane; }, createSpan() {},
-    createEl(tag, { text }) { const el = { text }; if (tag === 'button') buttons.push(el); return el; }
+    createEl(tag, { text }) { const el = { text }; if (tag === 'p') paragraphs.push(text); if (tag === 'button') buttons.push(el); return el; }
   };
   stub.Modal = class {
     constructor() { this.contentEl = pane; this.titleEl = { setText(t) { title = t; } }; }
@@ -65,13 +71,46 @@ async function verify() {
   };
   const original = source.not;
   source.not = async () => { opened = true; throw Error('Unexpected note read'); };
+  let checks = 0;
+  const findings = source.bulgular.bind(source);
+  source.bulgular = () => { checks++; return findings(); };
   const data = plugin.veri(false);
-  await data.bulgular;
   await plugin.info('fast-menu');
   assert.equal(title, 'fast-menu');
+  assert.ok(paragraphs.includes('Summary: Oven trial'));
   await buttons.find(b => b.text === 'patience-pays').onclick();
   assert.equal(title, 'patience-pays');
   assert.equal(opened, false);
+  assert.equal(checks, 0);
+  await Promise.all([data.bulgular, data.bulgular]);
+  assert.equal(checks, 1);
+  const controls = [], rows = [];
+  const list = views.get('dugerior-liste')({});
+  list.contentEl = {
+    empty() {}, querySelectorAll() { return []; },
+    createDiv({cls, text}) {
+      if (cls === 'dugerior-filters') return { createEl(tag) {
+        const el = { setText() {}, createEl() {} };
+        if (tag === 'select') controls.push(el);
+        return el;
+      }};
+      const el = { dataset: {}, text };
+      if (text && cls.includes('dugerior-satir')) rows.push(el);
+      return el;
+    }
+  };
+  await list.yenile();
+  assert.equal(rows.length, 8);
+  const visible = (relation,rating) => {
+    controls[0].value = relation;
+    controls[1].value = rating;
+    controls[1].onchange();
+    return rows.filter(row => !row.hidden).map(row => row.text);
+  };
+  assert.deepEqual(visible('unlinked','scored'), ['old-oven']);
+  assert.deepEqual(visible('plain','unscored'), ['me']);
+  assert.deepEqual(visible('claims','partial'), []);
+  assert.equal(visible('all','all').length, 8);
   source.not = original;
   await assert.rejects(source.sor('sistem', 'yeniden'));
   await assert.rejects(source.sor('betik'));

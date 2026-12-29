@@ -95,13 +95,28 @@ The test updated only the kernel and root filesystem. It kept the existing bootl
 
 **Installation overwrites flash.** Use a spare board with no data you need. No prebuilt firmware is included. Read the [installation guide](esp32/INSTALL-WITH-AI.md) and [hardware test report](esp32/REPORT.md) first.
 
+## Development preview · 0.5
+
+Use `node cli.js info NAME` for a compact card with incoming and outgoing links. `node cli.js review` counts notes by relation and scoring. Plain links assert no claim. A missing score is null and zero is valid. The equivalent agent tools are `memory_info` and `memory_review`.
+
+[Playground](playground/README.md) runs a bounded Lua job locally or in a separate Colab notebook. Optional cards appear at the top of a Markdown file after any frontmatter. The desktop reader inspects the first 4 KiB for a data table and never executes note contents. The C engine can still read the body to index links. Existing notes remain unchanged.
+
+```lua dugerior
+return {
+  summary = "Simulated braking",
+  speed_m_s = 4,
+  samples_per_group = 512,
+  low_friction_pass = 208,
+}
+```
+
 ## Tests and local packaging
 
 For development, clone the repository with `git clone https://github.com/SuspiciouSt3w/dugerior.git`. Run `npm test` from the repository root to test the desktop engine, plugin integration and offline package installation. To build and try the local archive, run
 
 ```sh
 npm run pack:local
-npx --offline --yes --package ./dist/dugerior-0.4.2.tgz dugerior demo
+npx --offline --yes --package ./dist/dugerior-0.5.0-alpha.1.tgz dugerior demo
 ```
 
 The archive includes the desktop engine, examples, Obsidian plugin and licenses. ESP32 sources and Colab experiments stay in the repository.

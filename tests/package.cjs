@@ -63,6 +63,9 @@ try {
   fs.mkdirSync(path.join(temp, '.codex'));
   runPackage('setup', '--yes', '--obsidian', vault);
   const installed = path.join(temp, '.dugerior', 'app', 'cli.js');
+  assert.match(run(process.execPath, [installed]), /All yours[.]/);
+  assert.match(run(process.execPath, [installed, 'demo']), /contradiction: fast-menu ≠ patience-pays/);
+  assert.equal(JSON.parse(run(process.execPath, [installed, 'review'])).notes, 0);
   assert.ok(fs.readFileSync(path.join(temp, '.codex', 'config.toml'), 'utf8').includes(installed));
   const plugin = path.join(vault, '.obsidian', 'plugins', meta.name);
   for (const file of ['manifest.json', 'styles.css', 'main.js', 'THIRD_PARTY_LICENSES']) {
@@ -78,7 +81,9 @@ try {
     const out = path.join(root, 'dist');
     fs.mkdirSync(out, { recursive: true });
     fs.copyFileSync(archive, path.join(out, pack.filename));
-    fs.writeFileSync(path.join(out, 'SHA256SUMS'), hash + '  ' + pack.filename + '\n');
+    const sums = path.join(out, 'SHA256SUMS');
+    const prior = fs.existsSync(sums) ? fs.readFileSync(sums, 'utf8').split('\n').filter(line => line && !line.endsWith('  ' + pack.filename)) : [];
+    fs.writeFileSync(sums, [...prior, hash + '  ' + pack.filename, ''].join('\n'));
     console.log('Verified', pack.filename, hash);
   }
 } finally {

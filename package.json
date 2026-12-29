@@ -1,7 +1,7 @@
 {
   "name": "dugerior",
   "displayName": "Dugerior",
-  "version": "0.4.2",
+  "version": "0.5.0-alpha.1",
   "description": "Trace claims, contradictions and open questions across Markdown notes with AI agents and Obsidian.",
   "license": "Apache-2.0",
   "private": true,
@@ -10,6 +10,8 @@
   },
   "files": [
     "cli.js",
+    "card.js",
+    "playground/experiment.py",
     "engine/darwin-arm64",
     "engine/darwin-x64",
     "engine/linux-arm64",
@@ -40,7 +42,7 @@
     "url": "git+https://github.com/SuspiciouSt3w/dugerior.git"
   },
   "scripts": {
-    "test": "node tests/obsidian.cjs && node tests/package.cjs",
+    "test": "node tests/test-card.cjs && node tests/info.cjs && node tests/obsidian.cjs && node tests/package.cjs",
     "pack:local": "node tests/package.cjs --keep"
   },
   "keywords": [
