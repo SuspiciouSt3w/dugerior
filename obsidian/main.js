@@ -7461,9 +7461,18 @@ class PlaygroundView extends Sekme {
         c.beginPath(); c.strokeStyle = color; c.lineWidth = width;
         c.moveTo(...xy(x,y,0)); c.lineTo(...xy(u,v,0)); c.stroke();
       };
-      for (let i=-80; i<=80; i++) {
-        const ink = i%5 ? "#889bad19" : "#889bad35";
-        stroke(i,-80,i,80,ink); stroke(-80,i,80,i,ink);
+      const asp = Math.abs(sp), gridFade = Math.max(0, Math.min(1, (asp - 0.04) / 0.24));
+      const originInk = "rgba(136,155,173,0.22)";
+      if (gridFade > 0.01) {
+        const step = (asp < 0.18 || scale * asp < 6) ? 5 : 1;
+        const minorInk = `rgba(136,155,173,${(0.10 * gridFade).toFixed(3)})`;
+        const majorInk = `rgba(136,155,173,${(0.22 * gridFade).toFixed(3)})`;
+        for (let i = -80; i <= 80; i += step) {
+          const ink = i === 0 ? originInk : (i % 5 ? minorInk : majorInk);
+          stroke(i, -80, i, 80, ink); stroke(-80, i, 80, i, ink);
+        }
+      } else {
+        stroke(0, -80, 0, 80, originInk); stroke(-80, 0, 80, 0, originInk);
       }
       const compass = () => {
         c.save();

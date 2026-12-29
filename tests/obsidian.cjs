@@ -163,6 +163,12 @@ async function verify() {
       const frontShiftMid = frontSample();
       assert.ok(frontShiftMid[0] > frontOrbited[0] + 10, 'Shift+middle drag must orbit');
       canvasEl.ondblclick();
+      // Pitching to horizon (pitch ≈ 0) must fade/cull grid lines (no 322-line grey slab)
+      canvasEl.onpointerdown({ pointerId: 34, pointerType: 'mouse', button: 0, clientX: 200, clientY: 200, shiftKey: false });
+      canvasEl.onpointermove({ pointerId: 34, pointerType: 'mouse', buttons: 1, clientX: 200, clientY: 115, shiftKey: false });
+      canvasEl.onpointerup({ pointerId: 34 });
+      assert.ok(frames.at(-1).length < 40, 'horizon pitch must cull grid lines instead of stacking 322 lines');
+      canvasEl.ondblclick();
       // Escape cancels running job
       let killed = 0;
       play.child = { kill() { killed++; } };
