@@ -168,7 +168,7 @@ node cli.js brief
 node cli.js mcp
 ```
 
-In this mode the desktop MCP server exposes reads, Playground and new experiment records. It asks the board for the first chunk of each note to parse a leading Lua data card. Put the complete card in the first chunk (up to 1200 bytes). A missing or split card returns no summary. Ordinary note edits remain available through the original bridge.
+In this mode the desktop MCP server exposes reads, Playground, new experiment records and explicit feedback. The Python bridge also exposes memory_feedback when Node.js and the matching desktop CLI are available. It asks the board for the first chunk of each note to parse a leading Lua data card. Put the complete card in the first chunk (up to 1200 bytes). A missing or split card returns no summary. Ordinary note edits remain available through the original bridge.
 
 Use `memory_playground` to preview. With the local Playground environment installed, `node cli.js record 'return braking(4, 2, 1024)'` runs the simulation and writes one new note to the ESP32. To use a signed-in Colab CLI, set `DUGERIOR_COLAB=1` and prefix the Lua call with `colab`. Only the experiment script and its numeric inputs go to Colab. If a write times out, check board history before retrying.
 

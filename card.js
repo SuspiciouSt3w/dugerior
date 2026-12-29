@@ -138,4 +138,41 @@ function upsertCardText(markdown, fields) {
   return bom + frontmatter + cardBlock + (rest ? '\n\n' + rest : '\n');
 }
 
-module.exports = { readCard, parseCard, formatCard, upsertCardText, findNoteFile, readNoteText };
+function scoreFeedback(text, reaction) {
+  if (typeof text !== 'string') {
+    throw new TypeError('text must be a string');
+  }
+  if (typeof reaction !== 'string' || !['worked','failed','fast','slow'].includes(reaction)) {
+    throw new Error('Invalid reaction: expected worked, failed, fast, or slow');
+  }
+
+  const axis = ['worked','failed'].includes(reaction) ? 'basari' : 'hiz';
+  const sign = ['worked','fast'].includes(reaction) ? 1 : -1;
+  const source = `dugerior_${axis}_source`;
+  const last = `dugerior_${axis}_last`;
+  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  const header = text.match(/^---\r?\n([\s\S]*?)^---(?:\r?\n|$)/m);
+  const hasHeader = header?.index === 0;
+  if (/^\uFEFF|^---(?:\s|$)/.test(text) && !hasHeader) throw new Error('Unsupported Markdown header.');
+  const lines = hasHeader ? header[1].split(/\r?\n/).slice(0,-1) : [];
+  const fields = new Map();
+  for (const [i,line] of lines.entries()) {
+    if (/^\s*(?:#|$)/.test(line)) continue;
+    const match = /^([\w.-]+):(?:\s+(.*))?$/.exec(line);
+    if (!match || fields.has(match[1])) throw new Error('Expected unique, flat YAML fields.');
+    fields.set(match[1], { index:i, value:(match[2] || '').trim() });
+  }
+  const previous = fields.get(axis)?.value;
+  if ((previous || fields.has(source)) && fields.get(source)?.value !== 'feedback') {
+    throw new Error('This axis already has a manual or experimental score.');
+  }
+  if (previous && !/^-?(?:[0-9]|10)$/.test(previous)) throw new Error('Invalid prior score.');
+  const value = previous ? Math.max(-10, Math.min(10, Number(previous) + 2 * sign)) : 5 * sign;
+  for (const [key, val] of [[axis,value],[source,'feedback'],[last,reaction]]) {
+    lines[fields.get(key)?.index ?? lines.length] = key + ': ' + val;
+  }
+  const body = hasHeader ? text.slice(header[0].length) : text;
+  return ['---',...lines,'---',''].join(eol) + body;
+}
+
+module.exports = { scoreFeedback, readCard, parseCard, formatCard, upsertCardText, findNoteFile, readNoteText };

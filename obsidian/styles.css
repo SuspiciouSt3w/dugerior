@@ -13,7 +13,9 @@
 .dugerior-alan .nokta { fill: var(--renk, var(--graph-node, var(--text-muted))); fill-opacity: 1; outline: none; }
 .dugerior-alan .bag.plain:not(.uzak):not(.zit):not(.partial):not(.parla) { stroke: var(--text-faint); }
 .dugerior-alan .bag.partial { stroke: var(--text-warning); stroke-width: 1.35px; stroke-linecap: round; }
-.dugerior-alan .nokta.unlinked { stroke: var(--text-muted); stroke-width: 1px; stroke-dasharray: 2 2; }
+.dugerior-alan .nokta.unlinked { stroke: var(--text-muted); stroke-width: 1px; }
+.dugerior-alan .nokta.unscored { fill: var(--zemin); stroke: var(--renk, var(--text-muted)); stroke-width: 1.6px; }
+.dugerior-alan .nokta.partial { stroke: var(--zemin); stroke-width: 1.4px; }
 .dugerior-alan .etiket { fill: var(--text-muted); font-size: var(--punto); text-anchor: middle; }
 .dugerior-alan .etiket.odak { fill: var(--text-normal); paint-order: stroke; stroke: var(--zemin); stroke-width: 4px; stroke-linejoin: round; }
 .dugerior-alan .bag.parla:not(.zit) { stroke: var(--vurgu); }

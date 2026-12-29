@@ -61,7 +61,7 @@ fs.writeFileSync(
     '',
     'argv = sys.argv[1:]',
     "cmd = argv[0] if argv else ''",
-    "stdin_data = sys.stdin.read() if cmd == 'yaz' else ''",
+    "stdin_data = sys.stdin.read()",
     '',
     "with open(LOG_PATH, 'a', encoding='utf-8') as fh:",
     "    fh.write(json.dumps({'argv': argv, 'stdin': stdin_data}) + '\\n')",
@@ -75,6 +75,8 @@ fs.writeFileSync(
     "        sys.stderr.write(f'unexpected oku args: {argv!r}\\n')",
     '        sys.exit(1)',
     "    sys.stdout.write('test 1/1\\n' + MARKDOWN)",
+    "elif cmd == 'score-prefix': print('MD:' + MARKDOWN.encode().hex())",
+    "elif cmd == 'degistir': print('OK')",
     "elif cmd == 'yaz':",
     '    if len(argv) < 2:',
     "        sys.stderr.write(f'missing yaz name: {argv!r}\\n')",
@@ -132,6 +134,7 @@ try {
   assert.deepEqual(cli(['brief']).notes[0].card, expectedBoardCard);
   run(['write','test','overwrite'], {}, false);
   run(['card','test','new card'], {}, false);
+  assert.equal(cli(['feedback','test','fast']).changed, true);
   const recordOut = run(['record', 'return braking(4,2,1024)'], { DUGERIOR_PYTHON: fakePython });
   assert.match(JSON.parse(recordOut).note, /^run-/);
   const calls = fs
@@ -147,6 +150,11 @@ try {
     calls.some((call) => call.argv[0] === 'oku' && call.argv[1] === 'test' && call.argv[2] === '1')
   );
 
+  const change = calls.find(call => call.argv[0] === 'degistir');
+  const [before,after] = change.stdin.split('\0');
+  assert.ok(boardNoteMarkdown.startsWith(before));
+  assert.ok(after.startsWith('---\nhiz: 5\n'));
+  assert.ok(after.endsWith(before));
   const writes = calls.filter((call) => call.argv[0] === 'yaz');
   assert.equal(writes.length, 1);
   assert.match(

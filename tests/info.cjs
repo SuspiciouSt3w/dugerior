@@ -114,6 +114,19 @@ try {
   assert.deepEqual(cliCard.card, { summary: 'Updated via CLI' });
   assert.deepEqual(cli('brief', 'unlinked').notes[0].card, { summary: 'Updated via CLI' });
   assert.equal(cli('info', 'isolated').success, 0);
+  note('reaction', '# Test');
+  cli('feedback','reaction','worked');
+  assert.equal(cli('info','reaction').success,5);
+  assert.equal(cli('info','reaction').speed,null);
+  cli('feedback','reaction','failed');
+  cli('feedback','reaction','slow');
+  assert.equal(cli('info','reaction').success,3);
+  assert.equal(cli('info','reaction').speed,-5);
+  assert.ok(fs.readFileSync(path.join(dir,'reaction.md'),'utf8').endsWith('# Test\n'+hidden));
+  run(['feedback','isolated','failed'],'',false);
+  const { scoreFeedback } = require('../card');
+  assert.throws(()=>scoreFeedback('---\nbasari: 2\ndugerior_basari_source: experiment\n---\nTest','worked'));
+  assert.throws(()=>scoreFeedback('---\nhiz: 0\n---\nTest','slow'));
   console.log('OK: note cards, score states, visible links, pagination, brief/card, CLI and MCP');
 } finally {
   fs.rmSync(home, { recursive:true, force:true });

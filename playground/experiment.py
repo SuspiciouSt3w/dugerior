@@ -63,6 +63,8 @@ def _plot_braking(data, state):
 def _export_braking(lua, torch, device, data):
     # Only trusted Lua serializes the numeric snapshot. Never load Markdown as code.
     trials = data["samples_per_group"] * 2
+    passed = data["low_friction_pass"] + data["high_friction_pass"]
+    success = round(20 * passed / trials - 10)
     condition = f"v={_fmt_num(data['speed_m_s'])} m/s, limit={_fmt_num(data['limit_m'])} m, mu=0.2..0.9, n={trials}, {device}"
     result = f"low {data['low_friction_pass']}/{data['samples_per_group']}, high {data['high_friction_pass']}/{data['samples_per_group']} pass"
     rerun = f"return braking({_fmt_num(data['speed_m_s'])}, {_fmt_num(data['limit_m'])}, {trials})"
@@ -88,6 +90,7 @@ def _export_braking(lua, torch, device, data):
         rerun,
     )
     return (
+        f"---\nbasari: {success}\ndugerior_basari_source: experiment\n---\n"
         '```lua dugerior\nreturn {\n  summary = "Simulated braking v1, mu=0.2..0.9",\n'
         + fields + '}\n```\n\n[[braking-model]]\n\n'
         f"PyTorch {torch.__version__}, {device}. Synthetic grid, no reaction time. "

@@ -86,6 +86,8 @@ try {
     const recInfo = JSON.parse(recInfoText);
     assert.ok(recInfo.card.condition && recInfo.card.condition.includes('v=4 m/s'));
     assert.ok(recInfo.card.result && recInfo.card.result.includes('low 208/512'));
+    assert.equal(recInfo.success, 4);
+    assert.equal(recInfo.speed, null);
     assert.equal(recInfo.card.speed_m_s, 4);
     assert.equal(recInfo.card.limit_m, 2);
     assert.equal(recInfo.card.samples_per_group, 512);

@@ -6892,15 +6892,36 @@ function haritaCiz(alan, veri, notAc, info) {
     const ARA = Math.min(32 * px1, 72);
     const px = notlar.map((n) => sayiMi(n.puan.hiz) ? OX + n.puan.hiz * ux : NaN);
     const py = notlar.map((n) => sayiMi(n.puan.basari) ? OY - n.puan.basari * uy : NaN);
-    const sinir = (p, o, u, kay, son, r) => {
-      if (p !== p) return [r + 4, son - r - 4];
-      const a = p - kay * u, b = p + kay * u, orta = u * 0.5;
-      return Math.abs(p - o) < orta ? [o - u * 0.49, o + u * 0.49] : p > o ? [Math.max(a, o + orta), Math.min(b, son - r)] : [Math.max(a, r), Math.min(b, o - orta)];
-    };
-    const sx = px.map((p, i) => sinir(p, OX, ux, 2, DW, yariCap[i])), sy = py.map((p, i) => sinir(p, OY, uy, 0.49, DH, yariCap[i]));
+    const sx = notlar.map((_, i) => px[i] === px[i] ? [px[i], px[i]] : [yariCap[i] + 4, DW - yariCap[i] - 4]);
+    const sy = notlar.map((_, i) => py[i] === py[i] ? [py[i], py[i]] : [yariCap[i] + 4, DH - yariCap[i] - 4]);
+    {
+      const _gruplar = new Map();
+      for (let i = 0; i < notlar.length; i++) {
+        if (px[i] === px[i] && py[i] === py[i]) {
+          const _k = `${notlar[i].puan.hiz},${notlar[i].puan.basari}`;
+          let _g = _gruplar.get(_k);
+          if (!_g) { _g = []; _gruplar.set(_k, _g); }
+          _g.push(i);
+        }
+      }
+
+      for (const _g of _gruplar.values()) {
+        const _len = _g.length;
+        if (_len < 2) continue;
+        for (let _m = 0; _m < _len; _m++) {
+          const _idx = _g[_m];
+          const _yar = 0.37 * Math.sqrt((_m + 0.5) / _len);
+          const _aci = _m * ALTIN;
+          const _tx = px[_idx] + _yar * Math.cos(_aci) * ux;
+          const _ty = py[_idx] - _yar * Math.sin(_aci) * uy;
+          sx[_idx] = [_tx, _tx];
+          sy[_idx] = [_ty, _ty];
+        }
+      }
+    }
     const kis = (i) => {
-      X[i] = Math.max(sx[i][0], Math.min(sx[i][1], X[i]));
-      Y[i] = Math.max(sy[i][0], Math.min(sy[i][1], Y[i]));
+      X[i] = sx[i][0] === sx[i][1] ? sx[i][0] : Math.max(sx[i][0], Math.min(sx[i][1], X[i]));
+      Y[i] = sy[i][0] === sy[i][1] ? sy[i][0] : Math.max(sy[i][0], Math.min(sy[i][1], Y[i]));
     };
     const bos = (i) => px[i] !== px[i] && py[i] !== py[i];
     for (let i = 0; i < N; i++) {
@@ -7075,8 +7096,9 @@ function haritaCiz(alan, veri, notAc, info) {
       const dx = PX[j] - PX[i], dy = PY[j] - PY[i], dar = (yariCap[i] + yariCap[j]) * 1.15;
       if (Math.abs(dx) >= dar || Math.abs(dy) >= dar) continue;
       const u = Math.hypot(dx, dy) || 1;
-      if (u < dar) {
-        const f = (dar - u) * 0.12, a = dx / u * f, b = dy / u * f;
+      const spacing = Math.min(dar, Math.hypot(X[j]-X[i], Y[j]-Y[i]));
+      if (u < spacing) {
+        const f = (spacing - u) * 0.12, a = dx / u * f, b = dy / u * f;
         fx[i] -= a;
         fy[i] -= b;
         fx[j] += a;
@@ -7897,16 +7919,36 @@ var HaritaSekmesi = class extends Sekme {
   }
   onOpen() {
     this.contentEl.addClass("dugerior-harita");
-    this.yenile();
+    this.yenile(true);
+    this.scoreTimer = setInterval(async () => {
+      if (this.checking || !this.dolu || !this.contentEl.isConnected ||
+          this.contentEl.ownerDocument.hidden || !this.contentEl.getClientRects().length) return;
+      this.checking = true;
+      const revision = this.tur;
+      try {
+        const fresh = await this.eklenti.kaynak.noktalar();
+        const fingerprint = fresh.map(row => [row[4], row[2]]);
+        if (revision === this.tur && JSON.stringify(fingerprint) !== this.lastScores) {
+          this.eklenti.veri(true, fresh);
+          this.eklenti.hepsiniYenile(true);
+        }
+      } catch {
+        // Keep the last map until the next successful poll.
+      } finally { this.checking = false; }
+    }, 15000);
   }
   onClose() {
     this.tur++;
+    clearInterval(this.scoreTimer);
     this.kapat?.();
   }
   yenile(zorla) {
     return this.doldur(async () => {
-      const harita = await this.eklenti.veri(zorla).harita;
+      const state = this.eklenti.veri(zorla);
+      const harita = await state.harita;
+      const points = await state.noktalar;
       return (kutu) => {
+        this.lastScores = JSON.stringify(points.map(row => [row[4], row[2]]));
         this.kapat?.();
         this.kapat = null;
         if (!harita.notlar.length) {
@@ -8310,10 +8352,10 @@ module.exports = class Dugerior extends Plugin {
     }));
   }
   // Bütün sekmeler aynı okumayı paylaşır. Kart yavaş olduğu için parçalar ayrı gelir: önce adlar, sonra harita, sonra bulgular.
-  veri(zorla) {
+  veri(zorla, fresh) {
     if (zorla || !this.sonVeri) {
       this.an = Date.now();
-      const k = this.kaynak, noktalar = k.noktalar(), harita = noktalar.then((n) => k.harita(n));
+      const k = this.kaynak, noktalar = fresh ? Promise.resolve(fresh) : k.noktalar(), harita = noktalar.then((n) => k.harita(n));
       let findings;
       const reset = () => { if (this.sonVeri === is) this.sonVeri = null; };
       const is = { noktalar, harita, get bulgular() {
@@ -8328,8 +8370,8 @@ module.exports = class Dugerior extends Plugin {
     }
     return this.sonVeri;
   }
-  hepsiniYenile() {
-    this.sonVeri = null;
+  hepsiniYenile(reuse = false) {
+    if (!reuse) this.sonVeri = null;
     for (const t of Object.values(TUR)) for (const l of this.app.workspace.getLeavesOfType(t)) if (l.view instanceof Sekme) l.view.yenile();
   }
   async ac(tur) {

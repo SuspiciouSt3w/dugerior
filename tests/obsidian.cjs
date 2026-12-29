@@ -47,7 +47,7 @@ async function verify() {
   for (const [, val] of css.matchAll(/\bfill-opacity\s*:\s*([^;}\s]+)/gi)) {
     assert.equal(Number(val), 1, 'nodes must stay 100% opaque (no fill-opacity < 1)');
   }
-  assert.doesNotMatch(css, /\.nokta\.(?:unscored|partial)\b/);
+  assert.match(css, /\.nokta\.unscored\s*\{[^}]*fill: var\(--zemin\);[^}]*stroke:/);
   assert.match(css, /\.dugerior-alan \.uc\s*\{[^}]*font-family:\s*var\(--font-monospace\)/);
   const modulePath = path.join(dir, 'main.js');
   const registered = new Map();

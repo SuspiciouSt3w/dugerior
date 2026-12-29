@@ -18,6 +18,8 @@ import secrets
 import socket
 import struct
 import sys
+import subprocess
+import shutil
 import time
 import urllib.error
 import urllib.request
@@ -372,7 +374,28 @@ def yolla(satir, metin="", bos=None):
     return m or bos or "Done."
 
 
+_cli = os.path.expanduser("~/.dugerior/app/cli.js")
+_node = shutil.which("node")
+if _node and os.path.isfile(_cli):
+    ANLATIM += (" Call memory_feedback once per explicit user reaction about one note."
+                " Use worked/failed for success and fast/slow for time to benefit. Never infer from silence.")
+    ARACLAR["memory_feedback"] = arac(
+        "memory_feedback", "Score one note from an explicit user reaction. Requires Dugerior desktop with feedback support.",
+        {"note": NOT, "reaction": {"type": "string", "enum": ["worked", "failed", "fast", "slow"]}},
+        ["note", "reaction"], ["feedback"])
+
+
 def cagir(ad, girdi):
+    if ad == "memory_feedback" and ad in ARACLAR:
+        env = dict(os.environ, DUGERIOR_BOARD_BRIDGE=os.path.abspath(__file__), DUGERIOR_BOARD_PYTHON=sys.executable)
+        try:
+            result = subprocess.run([_node, _cli, "feedback", str(girdi["note"]), str(girdi["reaction"])],
+                                    env=env, capture_output=True, text=True, timeout=180)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise Hata("Feedback unavailable. Check note history before retrying.") from exc
+        if result.returncode:
+            raise Hata(result.stderr.strip() or "Feedback failed")
+        return result.stdout.strip()
     a = ARACLAR.get(ad)
     if not a:
         raise Hata(f"Unknown tool: {ad}")
@@ -446,6 +469,21 @@ def isle(m):
     return None
 
 
+def score_prefix(name):
+    """Read only the raw Markdown prefix. The normal oku command strips YAML."""
+    if (not re.fullmatch(r"[\w/-]+", name) or len(name.encode()) > 190
+            or any(not part or part.startswith(("_", "-")) for part in name.split("/"))):
+        raise Hata("Unsupported note path for scoring")
+    # Use decimal escapes for UTF-8 bytes. Only this fixed program runs on the board.
+    literal = "".join("\\%03d" % byte for byte in name.encode())
+    script = ('local s=assert(kart.oku("' + literal + '.md",0,1024)); '
+              'print("MD:"..s:gsub(".",function(c) return string.format("%02x",string.byte(c)) end))')
+    result = yolla("betik -", script)
+    if not re.fullmatch(r"MD:[0-9a-f]{0,2048}", result):
+        raise Hata("Unexpected score prefix response")
+    return result
+
+
 def main():
     if sys.argv[1:] == ["yeni-anahtar"]:
         with os.fdopen(os.open(ANAHTAR, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as f:
@@ -455,6 +493,8 @@ def main():
         try:
             if sys.argv[1] == "karsilastir" and len(sys.argv) == 3:
                 return print(cagir("hafiza_karsilastir", {"not": sys.argv[2]}))
+            if sys.argv[1] == "score-prefix" and len(sys.argv) == 3:
+                return print(score_prefix(sys.argv[2]))
             print(sor(" ".join(sys.argv[1:]), "" if sys.stdin.isatty() else sys.stdin.read()))
         except Hata as e:
             sys.exit(str(e))

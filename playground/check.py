@@ -48,6 +48,10 @@ for speed, expected in [(1, (512, 512)), (4, (208, 512)), (8, (0, 0))]:
     assert data["experiment"] == "braking"
     assert note is None and data == dict(cpu, device=data["device"])
     assert (data["low_friction_pass"], data["high_friction_pass"]) == expected
+    _, exported = experiment(job, export=True)
+    score = {1: 10, 4: 4, 8: -10}[speed]
+    assert exported.startswith(f"---\nbasari: {score}\ndugerior_basari_source: experiment\n---\n")
+    assert "hiz:" not in exported
     print(data)
 
 proj_job = "return projectile(20, 45, 1024)"
@@ -63,6 +67,7 @@ trajs = proj_data["trajectories"]
 assert len(trajs) == 16 and all(len(curve) == 24 for curve in trajs)
 assert all(curve[0] == [0.0, 0.0] and curve[-1][1] == 0.0 and curve[-1][0] > 0 for curve in trajs)
 assert len(json.dumps(proj_data)) < 65536
+assert "basari:" not in proj_note and "hiz:" not in proj_note
 assert "[[projectile-model]]" in proj_note
 assert "condition = " in proj_note and "result = " in proj_note
 assert 'rerun = "return projectile(20, 45, 1024)",' in proj_note

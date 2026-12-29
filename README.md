@@ -104,7 +104,7 @@ Reload the vault and enable **Dugerior** in **Settings → Community plugins**.
 
 | Command | What you can inspect |
 | --- | --- |
-| Open memory map | Success on the horizontal axis, speed on the vertical axis. Select a point to inspect its card, evidence, and relations. |
+| Open memory map | Speed on the horizontal axis, success on the vertical axis. Hollow circles have no scores. Select a point to inspect its card, evidence, and relations. |
 | Open Playground | Interactive 3D stage for `braking` and `projectile`, stage-to-memory link HUD, and one-click **Run in Playground** from any note with a `rerun` card. |
 | Open findings | The chain of claims behind a contradiction, conclusion, or missing link. |
 | Open system workspace | Recent changes, plus Linux status and saved Lua programs when connected to an ESP32. |
