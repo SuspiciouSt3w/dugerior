@@ -1,6 +1,6 @@
 # Dugerior
 
-**Your agents’ memory. All yours.**
+**Your agents’ memory. All really yours.**
 
 ```sh
 npx dugerior

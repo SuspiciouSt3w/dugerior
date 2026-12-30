@@ -1,5 +1,7 @@
 # Dugerior
 
+**Your agents’ memory. All really yours.**
+
 Shared Markdown memory for AI agents. Dugerior traces `=`, `≈`, and `≠` claims to infer contradictions and gaps, minimizes tokens with embedded `lua dugerior` data cards (`memory_brief`, `memory_card`, `memory_info`), and tests claims with bounded PyTorch GPU experiments (`braking`, `projectile`) that save reproducible `condition` / `result` / `rerun` cards linked to notes (`memory_record`).
 
 ## Try it in one command

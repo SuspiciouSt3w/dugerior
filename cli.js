@@ -639,7 +639,7 @@ function welcome() {
     const line = run(['kesfet'], '', dir).split('\n').find(row => row.startsWith('contradiction\t'));
     console.log(`
   ${paint('1;36', '◉──≠──◉')}  ${paint('1', TITLE)}  v${VERSION}
-           Your agents’ memory. All yours.
+           Your agents’ memory. All really yours.
 `);
     if (line) {
       const evidence = line.split('\t| ')[1].split(' ; ');

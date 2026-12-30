@@ -46,7 +46,7 @@ try {
   const archive = path.join(temp, pack.filename);
   const runPackage = (...args) => run('npx', ['--offline', '--yes', '--package', archive, 'dugerior', ...args]);
   const preview = runPackage();
-  assert.match(preview, /All yours[.]/);
+  assert.match(preview, /All really yours[.]/);
   assert.match(preview, /fast-menu ≠ patience-pays/);
   assert.match(preview, /npx dugerior setup/);
   assert.ok(!preview.includes('\x1b'));
@@ -63,7 +63,7 @@ try {
   fs.mkdirSync(path.join(temp, '.codex'));
   runPackage('setup', '--yes', '--obsidian', vault);
   const installed = path.join(temp, '.dugerior', 'app', 'cli.js');
-  assert.match(run(process.execPath, [installed]), /All yours[.]/);
+  assert.match(run(process.execPath, [installed]), /All really yours[.]/);
   assert.match(run(process.execPath, [installed, 'demo']), /contradiction: fast-menu ≠ patience-pays/);
   assert.equal(JSON.parse(run(process.execPath, [installed, 'review'])).notes, 0);
   assert.ok(fs.readFileSync(path.join(temp, '.codex', 'config.toml'), 'utf8').includes(installed));
