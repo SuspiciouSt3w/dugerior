@@ -170,16 +170,16 @@ const TOOLS = {
     ['note','reaction'], 0
   ],
   memory_record: [
-    'Run a bounded Playground experiment (braking, projectile, or orbit; local, Colab CPU/GPU, or SSH) and store its numeric snapshot in a new run-* Markdown note, optionally linking it to another note. Never overwrites an earlier trial.',
+    'Run a bounded Playground experiment (braking, projectile, or orbit; or Lua scene.*) locally, on Colab CPU/GPU, or over SSH and store its compact Lua card in a new run-* Markdown note, optionally linking it to another note. Never overwrites an earlier trial.',
     {
-      lua: { type: 'string', maxLength: 512 },
+      lua: { type: 'string', maxLength: 4096 },
       link: { type: 'string', description: 'Optional note name to link this trial to, e.g. braking-model' },
       relation: { type: 'string', enum: ['-', '=', '≈', '≠'], description: 'Relation to linked note (default "-")' },
     },
     ['lua'],
     0,
   ],
-  memory_playground: ['Run a bounded synthetic physics simulation (return braking(speed, limit, samples), return projectile(speed, angle_deg, samples), or return orbit(v_ratio, tilt_deg, samples)) or local numeric Lua. Local runs auto-use GPU (cuda/mps) or cpu (or prefix gpu/cpu). Prefix with colab / colab gpu[:T4|L4|A100] (DUGERIOR_COLAB=1) or ssh (DUGERIOR_SSH=1 + DUGERIOR_SSH_HOST). Does not write notes.', { lua: { type: 'string', maxLength: 512 } }, ['lua'], 1],
+  memory_playground: ['Run a bounded physics simulation (return braking(...), return projectile(...), return orbit(...)), sandboxed 3D Lua (scene.curve/point/ring/metric), or numeric Lua. Local runs auto-use GPU (cuda/mps) or cpu; prefix with colab / colab gpu[:T4|L4|A100] (DUGERIOR_COLAB=1) or ssh (DUGERIOR_SSH=1 + DUGERIOR_SSH_HOST). Omits raw scene coordinates to minimize tokens and does not write notes.', { lua: { type: 'string', maxLength: 4096 } }, ['lua'], 1],
   memory_brief: ['Scan up to 20 notes with their compact Lua cards and status without loading note bodies. Use before memory_read to save tokens.', { group: { type: 'string', enum: GROUPS }, offset: OFFSET }, [], 1],
   memory_card: ['Add or update the compact Lua summary card on an existing note without touching its body or frontmatter.', {
     note: NOTE,
@@ -319,7 +319,7 @@ function call(tool, args = {}) {
     }
     const python = process.env.DUGERIOR_PYTHON || path.join(APP, 'playground', 'bin', 'python');
     if (!path.isAbsolute(python) || !fs.existsSync(python)) throw new Fail('Configure the local Playground Python environment first.');
-    if (a.lua.length > 512) throw new Fail('Lua job too long.');
+    if (a.lua.length > 4096) throw new Fail('Lua job too long.');
     const lua = a.lua.trim();
     const isCloud = /^colab(?:\s+gpu(?::(?:t4|l4|a100))?)?\s+/i.test(lua);
     const isSsh = /^ssh\s+/i.test(lua);

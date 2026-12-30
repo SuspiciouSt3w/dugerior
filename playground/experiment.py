@@ -803,7 +803,7 @@ def _classify_ssh_error(returncode, stdout, stderr):
     return f"SSH run failed (exit {returncode}); check remote host or run locally"
 
 
-def _parse_remote_payload(stdout, marker, export_flag, label):
+def _parse_remote_payload(stdout, marker, require_note, label):
     stdout = stdout or ""
     idx = stdout.rfind(marker)
     if idx == -1:
@@ -817,7 +817,7 @@ def _parse_remote_payload(stdout, marker, export_flag, label):
         or len(payload) != 2
         or not isinstance(payload[0], dict)
         or (payload[1] is not None and not isinstance(payload[1], str))
-        or (export_flag and payload[1] is None)
+        or (require_note and payload[1] is None)
     ):
         raise RuntimeError(f"{label} returned unexpected result format")
     return payload[0], payload[1]
@@ -892,9 +892,11 @@ def _clean_card_str(text, limit=160):
     return cleaned[:limit].strip() or "n/a"
 
 
-def terminal_lua(source, *, include_markdown=False):
+def terminal_lua(source, *, export=False, plot=True, include_markdown=None):
     if not isinstance(source, str):
         raise ValueError("source must be a string")
+    if include_markdown is not None:
+        export = bool(include_markdown)
     from lupa.lua54 import LuaRuntime
 
     curves = []
@@ -1081,11 +1083,17 @@ end"""
             "device": "lua",
             "title": scene_title,
             "readout": readout,
-            "curves": curves,
-            "points": points,
-            "rings": rings,
+            "counts": {
+                "curves": len(curves),
+                "points": len(points),
+                "rings": len(rings),
+            },
         }
-        if include_markdown:
+        if plot:
+            data["curves"] = curves
+            data["points"] = points
+            data["rings"] = rings
+        if export or plot:
             summary = _clean_card_str(f"Lua 3D scene: {scene_title}")
             condition = _clean_card_str(f"curves={len(curves)}, points={len(points)}, rings={len(rings)}, lua")
             if readout:
@@ -1135,16 +1143,22 @@ if __name__ == "__main__":
 
         if mode == "local" and option is None and not _looks_like_experiment(job):
             if plot:
-                print(json.dumps(terminal_lua(job, include_markdown=True)))
+                print(json.dumps(terminal_lua(job, export=True, plot=True)))
                 sys.exit(0)
-            if record:
-                res = terminal_lua(job, include_markdown=True)
-                if res.get("experiment") == "scene":
-                    print(json.dumps(res))
-                    sys.exit(0)
-                raise ValueError("Math mode does not support --record")
-            if save:
-                raise ValueError("Math mode does not support --export")
+            if record or save:
+                res = terminal_lua(job, export=True, plot=False)
+                if res.get("experiment") != "scene":
+                    raise ValueError("Math mode does not support --export or --record")
+                if save:
+                    if os.path.exists("scene-run.md"):
+                        raise FileExistsError("scene-run.md already exists")
+                    with open("scene-run.md", "x", encoding="utf8") as out:
+                        out.write(res["markdown"])
+                print(json.dumps(res))
+                sys.exit(0)
+            if re.search(r"\bscene\s*\.", job, re.ASCII):
+                print(json.dumps(terminal_lua(job, export=False, plot=False)))
+                sys.exit(0)
             if not callable(globals().get("calculate")):
                 raise ValueError("Expected return braking(speed, limit, samples) or return projectile(speed, angle_deg, samples)")
             try:
@@ -1155,19 +1169,47 @@ if __name__ == "__main__":
                 raise ValueError(f"Math evaluation failed: {type(exc).__name__}") from exc
             print(json.dumps({"value": value}))
         else:
-            spec, _ = _parse_experiment(job)
-            export_file = f"{spec['name']}-run.md"
+            is_registry = _looks_like_experiment(job)
+            if is_registry or mode == "local":
+                spec, _ = _parse_experiment(job)
+                export_file = f"{spec['name']}-run.md"
+            else:
+                if not job:
+                    raise ValueError("Expected an experiment or Lua script")
+                export_file = "scene-run.md"
             if mode in ("colab", "ssh"):
                 if save and os.path.exists(export_file):
                     raise FileExistsError(f"{export_file} already exists")
                 with open(__file__, "r", encoding="utf8") as src:
-                    parts = src.read().split("\ndef calculate(", 1)
-                if len(parts) != 2:
-                    raise RuntimeError("Failed to read trusted host code")
+                    full_src = src.read()
 
                 prefix = "__EXPERIMENT_RESULT_"
                 nonce = secrets.token_hex(8)
                 marker = f"{prefix}{nonce}:"
+
+                if is_registry:
+                    parts = full_src.split("\ndef calculate(", 1)
+                    if len(parts) != 2:
+                        raise RuntimeError("Failed to read trusted host code")
+                    trusted_body = parts[0].rstrip()
+                    run_lines = (
+                        f"_data, _note = experiment({repr(job)}, export={export_flag!r}, plot={plot!r})\n"
+                        + f'print("\\n" + {prefix!r} + {nonce!r} + ":" + json.dumps([_data, _note]), flush=True)\n'
+                    )
+                else:
+                    term_split = full_src.split("\ndef _clean_card_str(", 1)
+                    if len(term_split) != 2:
+                        raise RuntimeError("Failed to read trusted Lua runner")
+                    term_body = term_split[1].split('\nif __name__ == "__main__":', 1)[0].rstrip()
+                    trusted_body = (
+                        "import json\nimport math\nimport re\nimport sys\n\n"
+                        + "def _clean_card_str(" + term_body
+                    )
+                    run_lines = (
+                        f"_data = terminal_lua({repr(job)}, export={export_flag!r}, plot={plot!r})\n"
+                        + '_note = _data.get("markdown")\n'
+                        + f'print("\\n" + {prefix!r} + {nonce!r} + ":" + json.dumps([_data, _note]), flush=True)\n'
+                    )
 
                 if mode == "colab":
                     colab_bin = os.path.expanduser("~/.local/bin/colab")
@@ -1177,7 +1219,7 @@ if __name__ == "__main__":
                         raise RuntimeError("Colab CLI not found in ~/.local/bin/colab or PATH")
 
                     remote_script = (
-                        parts[0].rstrip()
+                        trusted_body
                         + "\n\n"
                         + "try:\n"
                         + "    from lupa.lua54 import LuaRuntime as _LuaRuntime\n"
@@ -1189,8 +1231,7 @@ if __name__ == "__main__":
                         + "        stdout=_subprocess.DEVNULL,\n"
                         + "    )\n"
                         + "    _importlib.invalidate_caches()\n"
-                        + f"_data, _note = experiment({repr(job)}, export={export_flag!r}, plot={plot!r})\n"
-                        + f'print("\\n" + {prefix!r} + {nonce!r} + ":" + json.dumps([_data, _note]), flush=True)\n'
+                        + run_lines
                     )
 
                     with tempfile.TemporaryDirectory() as tmpdir:
@@ -1217,18 +1258,13 @@ if __name__ == "__main__":
 
                     if proc.returncode != 0:
                         raise RuntimeError(_classify_colab_error(proc.returncode, proc.stdout, proc.stderr))
-                    data, note = _parse_remote_payload(proc.stdout, marker, export_flag, "Colab")
+                    data, note = _parse_remote_payload(proc.stdout, marker, export_flag and is_registry, "Colab")
                 else:
                     host, remote_python = validate_ssh_config(
                         os.environ.get("DUGERIOR_SSH_HOST"),
                         os.environ.get("DUGERIOR_SSH_PYTHON"),
                     )
-                    remote_script = (
-                        parts[0].rstrip()
-                        + "\n\n"
-                        + f"_data, _note = experiment({repr(job)}, export={export_flag!r}, plot={plot!r})\n"
-                        + f'print("\\n" + {prefix!r} + {nonce!r} + ":" + json.dumps([_data, _note]), flush=True)\n'
-                    )
+                    remote_script = trusted_body + "\n\n" + run_lines
                     try:
                         proc = subprocess.run(
                             ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", host, remote_python, "-I", "-B", "-"],
@@ -1245,7 +1281,9 @@ if __name__ == "__main__":
 
                     if proc.returncode != 0:
                         raise RuntimeError(_classify_ssh_error(proc.returncode, proc.stdout, proc.stderr))
-                    data, note = _parse_remote_payload(proc.stdout, marker, export_flag, "SSH")
+                    data, note = _parse_remote_payload(proc.stdout, marker, export_flag and is_registry, "SSH")
+                if not is_registry and (save or record) and note is None:
+                    raise ValueError("Remote Lua script did not produce a scene card for --export/--record")
             else:
                 local_device = None
                 if option == "cpu":
@@ -1260,7 +1298,7 @@ if __name__ == "__main__":
                         raise ValueError("No local GPU (CUDA or MPS) is available; use cpu, colab, or ssh")
                 data, note = experiment(job, device=local_device, export=export_flag, plot=plot)
 
-            if plot or record:
+            if (plot or record) and note is not None:
                 data["markdown"] = note
             if save:
                 with open(export_file, "x", encoding="utf8") as out:

@@ -181,6 +181,42 @@ scene.metric("Radius", "2.0 m")
     assert data["readout"] == [["Points", "61"], ["Radius", "2.0 m"]]
     md = data["markdown"]
     assert "```lua dugerior" in md and "[[playground-scene]]" in md and len(md) < 640
+    assert data["counts"] == {"curves": 1, "points": 1, "rings": 1}
+
+    # AI token-minimization mode (plot=False): omit raw coordinate arrays, keep compact counts
+    if str(EXPERIMENT.parent) not in sys.path:
+        sys.path.insert(0, str(EXPERIMENT.parent))
+    from experiment import parse_target, terminal_lua
+
+    compact = terminal_lua(code, export=False, plot=False)
+    assert compact["experiment"] == "scene"
+    assert compact["title"] == "Helical orbit"
+    assert compact["counts"] == {"curves": 1, "points": 1, "rings": 1}
+    assert compact["readout"] == [["Points", "61"], ["Radius", "2.0 m"]]
+    for raw_key in ("curves", "points", "rings", "markdown"):
+        assert raw_key not in compact, f"Unexpected {raw_key} in compact scene payload"
+
+    compact_export = terminal_lua(code, export=True, plot=False)
+    assert "markdown" in compact_export and "[[playground-scene]]" in compact_export["markdown"]
+    for raw_key in ("curves", "points", "rings"):
+        assert raw_key not in compact_export
+
+    # CLI without --plot on a scene.* script also returns compact payload
+    cli_proc = subprocess.run(
+        [sys.executable, "-I", "-B", str(EXPERIMENT)],
+        input=code,
+        text=True,
+        capture_output=True,
+        timeout=5.0,
+    )
+    assert cli_proc.returncode == 0, cli_proc.stderr
+    cli_data = json.loads(cli_proc.stdout)
+    assert cli_data["experiment"] == "scene" and cli_data["counts"] == {"curves": 1, "points": 1, "rings": 1}
+    assert "curves" not in cli_data and "points" not in cli_data and "rings" not in cli_data
+
+    # Remote target parsing accepts arbitrary Lua scene scripts
+    assert parse_target("colab gpu scene.point(0,0,0)") == ("colab", "T4", "scene.point(0,0,0)")
+    assert parse_target("ssh scene.point(0,0,0)") == ("ssh", None, "scene.point(0,0,0)")
 
 
 def main() -> None:
