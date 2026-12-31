@@ -47,6 +47,8 @@ Plain `[[links]]` connect notes without making a claim. Put a relation on its ow
 
 Attach a compact `lua dugerior` data card to any note with `npx dugerior card NOTE "Short summary"` (or MCP `memory_card`) so agents can scan `npx dugerior brief` (`memory_brief`) without loading full note bodies. Cards are parsed as plain data and never executed as code.
 
+Agents save with `memory_save` (`npx dugerior save NOTE < lines`): short lines such as `s summary`, `r result`, `v speed=27.5`, `l = other-note` and `t worked` become a finished note with card, links and score, as one change with one undo number.
+
 ## Playground execution targets
 
 With an optional local Python environment (`torch` and `lupa==2.9` in `~/.dugerior/playground`), `npx dugerior play` and `npx dugerior record` support four targets:

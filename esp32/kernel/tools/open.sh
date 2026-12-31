@@ -12,5 +12,6 @@ cp -r "$3/src/crypto" "$D/wpa_supplicant/src/"
 cp "$3"/{COPYING,README} "$D/wpa_supplicant/"
 rm "$D/cedarphy/src/cedar_place.h"    # replaced by compat/cedar_place.h
 for p in 01-legacy-rx 02-kernel-div 03-rx-slots; do patch --batch --fuzz=0 -s -d "$D/cedarmac" -p1 < "$H/patches/$p.patch"; done
+patch --batch --fuzz=0 -s -d "$D/cedarphy" -p1 < "$H/patches/06-power-track.patch"
 patch --batch --fuzz=0 -s -d "$D/wpa_supplicant" -p1 < "$H/patches/04-pbkdf2.patch"
 grep -q synapwifi "$E/Makefile" || echo 'obj-$(CONFIG_SYNAP_WIFI) += synapwifi/' >> "$E/Makefile"

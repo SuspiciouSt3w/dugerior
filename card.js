@@ -16,12 +16,18 @@ function parseCard(prefix) {
   const lines = block[1].split('\n');
   for (const [i, line] of lines.entries()) {
     if (i < lines.length - 1 && !line.trimEnd().endsWith(',')) return;
-    const metric = /^ *(speed_m_s|limit_m|samples_per_group|low_friction_pass|high_friction_pass|angle_deg|samples|min_range_m|max_range_m|max_height_m|v_ratio|tilt_deg|bound_orbits|escaped|crashed) *= *(\d{1,5}(?:\.\d{1,4})?),? *$/.exec(line);
-    if (metric) {
+    const metric = /^ *([A-Za-z_][A-Za-z0-9_]{0,31}) *= *(-?\d{1,9}(?:\.\d{1,6})?|"[a-z_çğıöşü][a-z0-9_çğıöşü]*"),? *$/.exec(line);
+    if (metric && !/^(?:summary|condition|result|evidence|next|rerun|check)$/.test(metric[1])) {
       if (Object.hasOwn(card, metric[1])) return;
-      card[metric[1]] = Number(metric[2]);
+      if (Buffer.byteLength(metric[2]) > 26) return;
+      Object.defineProperty(card, metric[1], { enumerable:true, writable:true, configurable:true,
+        value:metric[2][0] === '"' ? metric[2].slice(1,-1) : Number(metric[2]) });
       continue;
     }
+    const check = /^ *check *= *function\(n\) return ([^"\\\x00-\x1f]{1,160}) end,? *$/u.exec(line);
+    if (check && !Object.hasOwn(card, "check")) { card.check = check[1]; continue; } // shown as text, only the board runs it
+    const rel = /^ *(if[1-6]) *= *rel\("([=≈≠])", "([^"\\\x00-\x1f]{1,160})", function\(n, m\) return ([^"\\\x00-\x1f]{1,160}) end\),? *$/u.exec(line);
+    if (rel && !Object.hasOwn(card, rel[1])) { card[rel[1]] = `${rel[2]} ${rel[3]} if ${rel[4]}`; continue; }
     const pair = /^ *(summary|condition|result|evidence|next|rerun) *= *"([^"\\\x00-\x1f]{1,160})",? *$/u.exec(line);
     if (!pair || Object.hasOwn(card, pair[1]) || !pair[2].trim()) return;
     card[pair[1]] = pair[2].trim();
@@ -164,7 +170,7 @@ function scoreFeedback(text, reaction) {
     fields.set(match[1], { index:i, value:(match[2] || '').trim() });
   }
   const previous = fields.get(axis)?.value;
-  if ((previous || fields.has(source)) && fields.get(source)?.value !== 'feedback') {
+  if ((previous || fields.has(source)) && !['feedback', 'check'].includes(fields.get(source)?.value)) {
     throw new Error('This axis already has a manual or experimental score.');
   }
   if (previous && !/^-?(?:[0-9]|10)$/.test(previous)) throw new Error('Invalid prior score.');

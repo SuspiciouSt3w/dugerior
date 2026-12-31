@@ -162,7 +162,7 @@ index 000000000..4226164fd
 +			#address-cells = <1>;
 +			#size-cells = <1>;
 +			compatible = "mtd-rom";
-+			reg = <0x40290000 0xf0000>;
++			reg = <0x40290000 0x100000>;
 +			bank-width = <2>;
 +			device-width = <2>;
 +			partitions {
@@ -222,7 +222,7 @@ index 000000000..57319781f
 +			#address-cells = <1>;
 +			#size-cells = <1>;
 +			compatible = "mtd-rom";
-+			reg = <0x40290000 0xf0000>;
++			reg = <0x40290000 0x100000>;
 +			bank-width = <2>;
 +			device-width = <2>;
 +			partitions {
@@ -282,7 +282,7 @@ index 000000000..e2bf4e83e
 +			#address-cells = <1>;
 +			#size-cells = <1>;
 +			compatible = "mtd-rom";
-+			reg = <0x40290000 0xf0000>;
++			reg = <0x40290000 0x100000>;
 +			bank-width = <2>;
 +			device-width = <2>;
 +			partitions {
@@ -342,7 +342,7 @@ index 000000000..b95b64c4e
 +			#address-cells = <1>;
 +			#size-cells = <1>;
 +			compatible = "mtd-rom";
-+			reg = <0x40290000 0xf0000>;
++			reg = <0x40290000 0x100000>;
 +			bank-width = <2>;
 +			device-width = <2>;
 +			partitions {
@@ -402,7 +402,7 @@ index 000000000..50c70bfbb
 +			#address-cells = <1>;
 +			#size-cells = <1>;
 +			compatible = "mtd-rom";
-+			reg = <0x40290000 0xf0000>;
++			reg = <0x40290000 0x100000>;
 +			bank-width = <2>;
 +			device-width = <2>;
 +			partitions {
@@ -462,7 +462,7 @@ index 000000000..3dc50989d
 +			#address-cells = <1>;
 +			#size-cells = <1>;
 +			compatible = "mtd-rom";
-+			reg = <0x40290000 0xf0000>;
++			reg = <0x40290000 0x100000>;
 +			bank-width = <2>;
 +			device-width = <2>;
 +			partitions {
@@ -1702,7 +1702,7 @@ new file mode 100644
 index 000000000..5af20731d
 --- /dev/null
 +++ b/drivers/mtd/devices/synap_flash.c
-@@ -0,0 +1,208 @@
+@@ -0,0 +1,211 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + * Writable flash window for a kernel that executes from the same SPI flash.
@@ -1852,6 +1852,9 @@ index 000000000..5af20731d
 +		memcpy(w, buf, n);
 +		int r = synap_flash_is(a, w, n);
 +
++		/* Let a stale mapped read settle. Never repeat the program operation. */
++		if (!r && memcmp(m->priv + to, buf, n))
++			usleep_range(1000, 2000);
 +		if (r || memcmp(m->priv + to, buf, n)) {
 +			pr_err("synap_flash: %x+%u failed (%d), want %*ph, read %*ph, user %08x ctrl %08x stat %08x\n",
 +			       a, n, r, 8, w, 8, m->priv + to, REG(SPI1 + SPI_USER), REG(SPI1 + 8), REG(SPI1 + SPI_RD_STATUS));
@@ -2812,6 +2815,15 @@ index dde960e14..5eeba52fa 100644
  		put_page(page);
  	}
  }
+@@ -568,7 +607,7 @@ static int delete_vma_from_mm(struct vm_area_struct *vma)
+ 	VMA_ITERATOR(vmi, vma->vm_mm, vma->vm_start);
+ 
+ 	vma_iter_config(&vmi, vma->vm_start, vma->vm_end);
+-	if (vma_iter_prealloc(&vmi, vma)) {
++	if (vma_iter_prealloc(&vmi, NULL)) {
+ 		pr_warn("Allocation of vma tree for process %d failed\n",
+ 		       current->pid);
+ 		return -ENOMEM;
 @@ -943,7 +982,9 @@ static int do_mmap_private(struct vm_area_struct *vma,
  	if (sysctl_nr_trim_pages && total - point >= sysctl_nr_trim_pages)
  		total = point;
@@ -3091,3 +3103,20 @@ index 13c0f1d45..757f0cfb1 100644
  
  	ip_idents = idents_hash;
  
+diff --git a/lib/maple_tree.c b/lib/maple_tree.c
+--- a/lib/maple_tree.c
++++ b/lib/maple_tree.c
+@@ -5517,11 +5517,12 @@ int mas_preallocate(struct ma_state *mas, void *entry, gfp_t gfp)
+ 	}
+ 
+ 	/* At this point, we are at the leaf node that needs to be altered. */
++	/* A NULL store can merge adjacent gaps before the exact fit test. */
++	mas_wr_end_piv(&wr_mas);
+ 	/* Exact fit, no nodes needed. */
+ 	if (wr_mas.r_min == mas->index && wr_mas.r_max == mas->last)
+ 		return 0;
+ 
+-	mas_wr_end_piv(&wr_mas);
+ 	node_size = mas_wr_new_end(&wr_mas);
+ 
+ 	/* Slot store, does not require additional nodes */

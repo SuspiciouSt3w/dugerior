@@ -567,7 +567,7 @@ typedef struct { uint16_t hash, adet; } BagOzet;
 static Dizi kaynaklar;
 #define BOZ(i) YER(kaynaklar,BagOzet,(i))
 static int bag_bul(const char *h) {            /* exact match by path first, then name */
-    static char a[YOL], b[YOL]; int bulunan = -1; uint32_t o;
+    char a[YOL], b[YOL]; int bulunan = -1; uint32_t o;
     sade(h, a, sizeof a); o = ozet(govde(a));
     for (uint32_t i = 0; i < nn; i++) {
         if ((kaynaklar.b ? BOZ(i)->hash : R(i)->hash) != (uint16_t)o) continue;
@@ -580,7 +580,7 @@ static int bag_bul(const char *h) {            /* exact match by path first, the
 static int not_bul(const char *h) {            /* allow partial names in user requests */
     if (md_mi(h)) for (uint32_t j=0;j<nn;j++)
         if (!(R(j)->bayrak&GIZLI) && !strcmp(M(j),h)) return (int)j;
-    static char a[YOL], b[YOL]; int i = bag_bul(h), say = 0, son_ = -1;
+    char a[YOL], b[YOL]; int i = bag_bul(h), say = 0, son_ = -1;
     if (i >= 0 && !(N((uint32_t)i)->bayrak & GIZLI)) return i;
     sade(h, a, sizeof a);
     for (uint32_t j = 0; j < nn; j++) { sade(M(N(j)->ad), b, sizeof b); if (!(N(j)->bayrak & GIZLI) && strstr(b, a)) { say++; son_ = (int)j; } }
@@ -637,7 +637,7 @@ static inline Bag bag_coz(const void *p) { return dB.el==sizeof(Bag)?*(const Bag
 static off_t bag_adres;
 static uint32_t ilk_bag=UINT32_MAX;
 static Bag paketten_bag(uint32_t i);
-static inline Bag bag_al(uint32_t i) {
+static inline Bag bag_ham(uint32_t i) {
     if (bag_adres<0) return paketten_bag(i);
     if (!bag_adres) return bag_coz(dizi_yer(&dB,i));
     uint32_t ilk=i/dB.bp*dB.bp;
@@ -651,6 +651,18 @@ static inline Bag bag_al(uint32_t i) {
     if (b.a>=nn || b.b>=nn || b.tur>ZIT) son("bad link index");
     return b;
 }
+#ifdef LUA_KART
+/* A card relation whose condition holds right now signs its plain link while discovery runs. Nothing is stored. */
+enum { KOSUL = 24 };
+static Bag kosul[KOSUL]; static uint32_t nkosul;
+static inline Bag bag_al(uint32_t i) {
+    Bag b = bag_ham(i);
+    if (nkosul && b.tur == BAG) for (uint32_t k = 0; k < nkosul; k++) if (kosul[k].a == b.a && kosul[k].b == b.b) b.tur = kosul[k].tur;
+    return b;
+}
+#else
+#define bag_al bag_ham
+#endif
 static void bag_koy(uint32_t i, Bag b) {
     if (dB.el == sizeof(Bag)) AL(dB, Bag, i) = b;
     else AL(dB, KisaBag, i) = (KisaBag){ b.a, b.b, (b.a >> 8) | ((b.b >> 8) << 3) | (b.tur << 6) };
@@ -1624,6 +1636,7 @@ static void parca_tanit(int f, const Parca *p) {
 /* 4 for an exact word, 2 for a prefix (rule/rules), 0 otherwise */
 static int uyum(const char *t, int tb, const char *k, int kb) { int m = tb < kb ? tb : kb; if (strncmp(t, k, (size_t)m)) return 0; return tb == kb ? 4 : m >= 4 ? 2 : 0; }
 
+#include "bul.c"
 /* One chunk buffer. Leave the parser's line intact. */
 typedef struct { uint32_t i,j,puan; Parca p; Not t; } Isabet;
 #ifndef KART
@@ -1666,7 +1679,9 @@ static void parca_isle(uint32_t i,const Parca *p) {
         const unsigned char *q=ad?(unsigned char*)M(i|AD):met,*e=q+(ad?strlen((char*)q):boy);
         char k[32]; int b;
         while ((b=kelime(&q,e,k))) for (int a=0;a<nt;a++) {
-            int u=uyum(ter[a],strlen(ter[a]),k,b)*(ad?2:1);
+            int u=esles(ter[a],strlen(ter[a]),k,b);
+            if (u==1 && r[a]) continue; /* repeated aliases cannot outrank a literal hit */
+            if (ad) u*=2;
             r[a]=r[a]+u>16?16:r[a]+u;
             if (nt==1 && (r[a]==16 || (asama==1 && r[a]))) goto eslesti;
         }
@@ -1737,6 +1752,7 @@ static void ara(int c,char **v) {
         while (nt<TERIM && (b=kelime(&p,e,ter[nt]))) if (b>1) nt++;
     }
     if (!nt) son("nothing to search for");
+    sozluk();
     for (asama=1;asama<=2;asama++) {
         ikinci=asama==2; np=0;
         for (uint32_t i=0;i<nn;i++) {
@@ -1766,17 +1782,25 @@ static void ara(int c,char **v) {
     }
     if (f>=0) close(f);
     for (int a=0;a<adet;a++) {
-        Isabet h=sec[a]; Oku o; oku_ac(&o,&h.t);
+        Isabet h=sec[a]; Kart kart; int once=0;
+        for (int j=0;j<a;j++) if (sec[j].i==h.i) once=1;
+        if (once) continue;
+        int var=kart_oku(h.i,&kart);
+        Oku o; oku_ac(&o,&h.t);
         kunye(&h.t); printf("\n  chunk %u/%u, score %u: ",h.j+1,h.t.parca,h.puan);
-        baslik_yaz(o.f,&h.p); parca_oku(o.f,&h.p); if (o.f!=yol_fd) close(o.f);
+        if (!var) baslik_yaz(o.f,&h.p);
+        parca_oku(o.f,&h.p); if (o.f!=yol_fd) close(o.f);
         char *iyi=NULL; int en=0;
         for (char *l=(char*)satir;*l;l+=strcspn(l,"\n"),l+=*l=='\n') {
             const unsigned char *p=(unsigned char*)l,*e=p+strcspn(l,"\n"); char k[32]; int b,u=0;
-            while ((b=kelime(&p,e,k))) for (int q=0;q<nt;q++) u+=uyum(ter[q],strlen(ter[q]),k,b);
+            while ((b=kelime(&p,e,k))) for (int q=0;q<nt;q++) u+=esles(ter[q],strlen(ter[q]),k,b);
             if (u>en) { en=u; iyi=l; }
         }
-        if (iyi) { printf("  "); satir_yaz(iyi,300); }
+        if (var) kart_yaz(&kart,iyi);
+        else if (iyi) { printf("  "); satir_yaz(iyi,300); }
+        for (int j=a+1;j<adet;j++) if (sec[j].i==h.i) printf("  chunk %u\n",sec[j].j+1);
     }
+    soz_birak();
     if (!adet) puts("no results");
 }
 static void imza_al(uint32_t i,Imza *im) {
@@ -2827,7 +2851,7 @@ static void aktarim(int tur) {
 
 static void yol_listesi(void) { listele(); }
 static void not_coz(const char *x, int yaz_mi, char out[YOL]) {
-    static char q[YOL], a[YOL], b[YOL];
+    char q[YOL], a[YOL], b[YOL];
     size_t u = strlen(x);
     if (!u || u >= YOL - 16) son("invalid note path: %s", x);
     if (strchr(x, '/') || md_mi(x)) {                          /* .md implies a full path so README.md cannot resolve to inbox/README */
@@ -3401,6 +3425,7 @@ static void degisiklik_bitir(const char *rel, uint8_t op, int eski_fd, uint32_t 
 
 static void yaz_komut(const char *ad) {
     gecmis_ac(0); not_coz(ad, 1, gnot);
+    dizi_kapat(&dN); dizi_kapat(&dM); nn = nm = 0; /* Reuse name pages for history. */
     uint32_t eboy = 0, yboy = 0; uint64_t eoz = 0, yoz = 14695981039346656037ULL;
     int ef = eski_ac(gnot, &eboy, &eoz, 0), yf = yeni_ac();
     ak_kopyala(STDIN_FILENO, yf, 0, 1, &yboy, &yoz, 1);
@@ -3473,6 +3498,10 @@ static void degistir_girdi(const char *ad) {
     if (!y || memchr(y+1,0,n-(size_t)(y+1-b))) son("cannot separate old and new text");
     degistir_komut(ad,b,y+1);
 }
+#ifdef LUA_KART
+#include "lua_kart.c"
+#endif
+#include "kaydet.c"
 static void sil_komut(const char *ad) {
     gecmis_ac(0); not_coz(ad, 0, gnot);
     uint32_t eboy = 0; uint64_t eoz = 0;
@@ -3481,7 +3510,7 @@ static void sil_komut(const char *ad) {
 }
 
 static int gecmis_esles(const char *yol, int kip, const char *tam, const char *sade_h) {
-    static char a[YOL];
+    char a[YOL];
     if (!kip) return 1;
     if (kip == 1) return !strcmp(yol, tam);
     sade(yol, a, sizeof a);
@@ -3520,7 +3549,7 @@ static void gecmis_komut(const char *arg) {
         dizi_kapat(&ds); son("change %u is not in the history", (unsigned)hedef);
     }
 
-    static char tam_h[YOL], sade_h[YOL], q[YOL];
+    char tam_h[YOL], sade_h[YOL], q[YOL];
     int kip = 0;
     if (arg) {
         size_t u = strlen(arg);
@@ -3716,12 +3745,12 @@ static void geri_komut(const char *arg) {
 }
 
 static void yardim(void) {
-    fputs("hafiza [-d FOLDER] COMMAND\n  paketle | ac | temizle  pack, unpack or compact notes\n  skala               show scoring scale\n  ara WORD...         search chunks\n  oku NOTE [N|hepsi]  list or read chunks\n"
+    fputs("hafiza [-d FOLDER] COMMAND\n  paketle | ac | temizle  pack, unpack or compact notes\n  skala               show scoring scale\n  ara WORD...         search chunks\n  bul [KEY=VALUE ...] [WORD ...]  find cards or list keys\n  oku NOTE [N|hepsi]  list or read chunks\n"
           "  komsular NOTE       linked and nearby notes\n  oner [NOTE]         suggest links\n  noktalar | cizgiler map points or edges\n  ciz > graph.svg     render the graph\n"
           "  kesfet [NOTE]       show conflicts, conclusions and questions\n"
           "  bosluklar [NOTE]    rank unlinked pairs with shared neighbors\n"
           "  dizin [gerekirse]   rebuild index and map (gerekirse only if changed)\n  durum               show status\n"
-          "  yaz NOTE            write from stdin\n  ekle NOTE           append from stdin\n"
+          "  kaydet NOTE         card, values, links, score and text from short lines\n  yaz NOTE            write from stdin\n  ekle NOTE           append from stdin\n"
           "  degistir NOTE A B   replace a single occurrence of A with B\n  sil NOTE            delete note\n"
           "  gecmis [NOTE|N]     show history or earlier text\n  geri [N]            undo a change\n"
           "Folder from -d, HAFIZA_DIR or /notlar. Index from HAFIZA_DIZIN or FOLDER/.hafiza\n"
@@ -3744,10 +3773,11 @@ int main(int c, char **v) {
     int ek = c - i, sk = !strcmp(k, "skala"), ar = !strcmp(k, "ara"), ok = !strcmp(k, "oku"), ko = !strcmp(k, "komsular"), on = !strcmp(k, "oner"),
         no = !strcmp(k, "noktalar"), ci = !strcmp(k, "cizgiler"), re = !strcmp(k, "ciz"), di = !strcmp(k, "dizin"), du = !strcmp(k, "durum"),
         yz = !strcmp(k, "yaz"), el = !strcmp(k, "ekle"), dg = !strcmp(k, "degistir"), sl = !strcmp(k, "sil"),
-        gc = !strcmp(k, "gecmis"), gr = !strcmp(k, "geri"), ke = !strcmp(k, "kesfet"), bo = !strcmp(k, "bosluklar");
+        gc = !strcmp(k, "gecmis"), gr = !strcmp(k, "geri"), ke = !strcmp(k, "kesfet"), bo = !strcmp(k, "bosluklar"),
+        bu = !strcmp(k,"bul"), kd = !strcmp(k, "kaydet") || !strcmp(k, "save");
     int tur=!strcmp(k,"paketle")?1:!strcmp(k,"ac")?2:!strcmp(k,"temizle")?3:0;
-    if ((tur && ek) || !(tur || sk || ar || ok || ko || on || no || ci || re || di || du || yz || el || dg || sl || gc || gr || ke || bo)
-        || (sk && ek) || ((ar || ok) && !ek) || ((ko || yz || el || sl) && ek != 1) || (dg && ek != 3 && ek != 1) || ((gc || gr || ke || bo) && ek > 1)) yardim();
+    if ((tur && ek) || !(tur || sk || ar || ok || ko || on || no || ci || re || di || du || yz || el || dg || sl || gc || gr || ke || bo || kd || bu)
+        || (sk && ek) || ((ar || ok) && !ek) || ((ko || yz || el || sl || kd) && ek != 1) || (dg && ek != 3 && ek != 1) || ((gc || gr || ke || bo) && ek > 1)) yardim();
     sade(dizin_yol, yolb, sizeof yolb);
     if (!sk && ((d && strlen(d) >= sizeof kok) || (z && strlen(z) >= sizeof dizin_yol)
         || md_mi(yolb) || strstr(yolb, ".gecmis/") || strstr(yolb, ".gecmis-bozuk/"))) son("invalid path");
@@ -3764,13 +3794,13 @@ int main(int c, char **v) {
         }
     }
     oneriliyor=on;
-    pencereli=ar || ok || du;
+    pencereli=bu || ar || ok || du;
     if (tur) aktarim(tur);
     else if (!sk) {
         parcali=1;
-        paket_ac(yz || el || dg || sl || gr || !access(tam_yol(".gecmis/hazir"),F_OK));
+        paket_ac(yz || el || dg || sl || gr || kd || !access(tam_yol(".gecmis/hazir"),F_OK));
         if (pfd>=0 && pencereli) pencere=ac(SAYFA);   /* unused without a pack */
-        if (!access(isaret,F_OK) && (yz || el || dg || sl || gr || di))
+        if (!access(isaret,F_OK) && (yz || el || dg || sl || gr || di || kd))
             son("repeat the same command to resume migration");
     }
     if (sl && pfd>=0) {
@@ -3783,6 +3813,7 @@ int main(int c, char **v) {
     else if (sk) fputs(SKALA, stdout);
     else if (yz) yaz_komut(v[i]);
     else if (el) ekle_komut(v[i]);
+    else if (kd) kaydet_komut(v[i]);
     else if (dg && ek == 1) degistir_girdi(v[i]);
     else if (dg) degistir_komut(v[i], v[i + 1], v[i + 2]);
     else if (sl) sil_komut(v[i]);
@@ -3809,27 +3840,44 @@ int main(int c, char **v) {
         if (!ozet_var) {
             listele();
             if (du) { kapat(pencere,SAYFA); pencere=NULL; }
-            if (!ar && !ok) kur(di,!(du||di));
+            if (!bu && !ar && !ok) kur(di,!(du||di));
         }
         if (ko || no || re) {
             int f=open(dizin_yol,O_RDONLY|O_NOFOLLOW); Bas b;
             if (bas_oku(f,&b)) konum_oku(f,b,0);
             if (f>=0) close(f);
         }
-        if (ar) ara(ek, v + i);
-        else if (ok) oku(v[i], ek > 1 ? v[i + 1] : NULL);
+        if (bu) bul(ek,v+i); else if (ar) ara(ek, v + i);
+        else if (ok) {
+            oku(v[i], ek > 1 ? v[i + 1] : NULL);
+#ifdef LUA_KART
+            lk_goster((uint32_t)not_bul(v[i]));
+#endif
+        }
         else if (ko) komsular(v[i]);
         else if (on) oner(ek ? v[i] : NULL);
         else if (no) noktalar();
-        else if (ke) kesfet(ek ? v[i] : NULL);
+        else if (ke) {
+#ifdef LUA_KART
+            lk_kosullar();
+#endif
+            kesfet(ek ? v[i] : NULL);
+#ifdef LUA_KART
+            lk_kesfet(ek ? (uint32_t)not_bul(v[i]) : nn);
+#endif
+        }
         else if (bo) bosluklar(ek ? v[i] : NULL);
         else if (ci) cizgiler();
         else if (re) ciz();
         else if (du||di) bildirim();
         close(kilit);
     }
-    if (pfd>=0 && (yz||el||dg||gr)) ek_yaz(gnot);
-    if (pfd>=0 && (yz||el||dg||gr||sl)) guncelle(gnot);
+    if (pfd>=0 && (yz||el||dg||gr||sl||kd) && !strcmp(v[0],"hizli")) {
+        /* The edit is durable. A zero byte tells the caller to answer now. The rest only refreshes the index and may be killed. */
+        putchar(0); fflush(stdout); close(1); close(2);
+    }
+    if (pfd>=0 && (yz||el||dg||gr||kd)) ek_yaz(gnot);
+    if (pfd>=0 && (yz||el||dg||gr||sl||kd)) guncelle(gnot);
     if (pfd>=0) close(pfd);
     if (gfd >= 0) close(gfd);
     if (ana_kilit>=0) close(ana_kilit);

@@ -108,18 +108,42 @@ The tool checks for a classic ESP32, exactly 4 MB of flash, secure boot off and 
 | `0x10000` | Linux loader | Preserve |
 | `0xd0000` | Linux, at most 1,826,816 bytes | Replace |
 | `0x28e000` | Private SAG1 sector | Preserve |
-| `0x290000` | Root filesystem, at most 524,288 bytes | Replace |
+| `0x290000` | Root filesystem, at most 983,040 bytes | Replace |
 | `0x380000` to `0x400000` exclusive | **Erase all notes** | Preserve |
+
+Use the matching kernel and root image together. Older kernels rounded the flash window down to 524,288 bytes and could not boot a larger root. The new kernel maps a 1 MiB read-only window but exposes only 983,040 bytes as root. The notes still begin at `0x380000`. Update mode also accepts a two-file SHA256SUMS covering exactly `kernel.bin` and `root.bin`. A full install requires all five images.
 
 The loader also writes and erases the scratch sector at `0x28f000` on boot. Keep it free. Use update mode only with this layout already installed.
 
 ## Connect an agent
 
 1. Find the board address in the hotspot or router's client list. Save the host or `host:port` in `bridge/adres.txt` on one line. The default port is 7777. `SYNAP_KART` overrides the file. The bridge uses `bridge/kart.anahtar` unless `SYNAP_ANAHTAR` or `SYNAP_ANAHTAR_HEX` overrides it.
-2. On the same network, run `python3 bridge/synap_kopru.py durum` to request note counts. Other commands retain their original names, including `ara` (search), `oku` (read) and `yaz` (write).
+2. On the same network, run `python3 bridge/dugerior_board.py status` to request note counts. Other commands are `search`, `find`, `read`, `write`, `discover`, `history` and `undo`. The names on the board itself (`ara`, `bul`, `oku`, `yaz`) work too.
 3. Register a local MCP server in the agent with transport **stdio**, command `python3` and one argument, the absolute path to `bridge/synap_kopru.py`. With no command arguments the bridge serves MCP over standard input and output. Start with the read-only `hafiza_durum` tool.
 
 Use trusted agents only. Notes are plaintext on flash. Treat their contents as data. Anyone with the shared key can use the system tools and run unrestricted Lua with memory and hardware access. The bridge keeps a local script log. Keep secrets out of notes, scripts and logs.
+
+## Values and logic in a note
+
+`save NOTE` turns short lines into a Lua card inside the `.md` file. The board computes with the values itself:
+
+```text
+s Colab run 2
+v loss=0.41 vram_gb=14.2 minutes=41
+f loss < 1
+i ! run-1 n.loss < m.loss and n.vram_gb <= m.vram_gb
+```
+
+- `f` is a check on this card. A save says when a value change turns it from holds to FAILS or back.
+- `i SIGN NOTE CONDITION` is a relation (`=`, `~` or `!`) that is active only while the condition holds. `n` is this card, `m` the other one. `and`, `or`, `not`, comparisons and arithmetic work. A missing value gives `unknown`. `i - NOTE` removes it. A card holds up to 6.
+- Discovery (`discover`, also run by the idle board) uses active relations in its conclusions, reports each result that changed since the last full run, gives the lowest and highest value of every key that at least 3 notes share, and suggests ≠ for notes joined by = whose values or checks disagree. It never writes a link or score by itself.
+- Lua on the board uses 32-bit fractions, so conditions see about 7 digits. Ranges and value differences are exact to 6 decimals.
+
+Search and find by value:
+
+- `search WORD` answers with the card summary and values, so an agent reads fewer tokens.
+- `find "loss<0.5" "vram_gb<=16"` lists the notes whose card values meet every condition. `find` alone lists the keys in use.
+- A note named `kavramlar` (concepts) holds synonyms, one group per line: `vehicle = car, truck, van`. Search and `find` treat each group as one word.
 
 ## Recovery
 
@@ -173,3 +197,36 @@ In this mode the desktop MCP server exposes reads, Playground, new experiment re
 Use `memory_playground` to preview. With the local Playground environment installed, `node cli.js record 'return braking(4, 2, 1024)'` runs the simulation and writes one new note to the ESP32. To use a signed-in Colab CLI, set `DUGERIOR_COLAB=1` and prefix the Lua call with `colab`. Only the experiment script and its numeric inputs go to Colab. If a write times out, check board history before retrying.
 
 In Obsidian select the board source, open Playground and type `linux` for live metrics. Use `save` after an experiment to send the snapshot to that board or `save vault` for a vault copy.
+
+### Wi-Fi
+Use python3 bridge/dugerior_board.py wifi add (both prompts hidden), wifi list or wifi delete "NAME".
+The flash network comes first, then up to six saved networks at 45-second intervals.
+WPA2 personal only. Browser logins and username networks (some schools and hotels) are unsupported.
+
+### Board-first memory
+
+From `esp32/bridge`, run `python3 dugerior_hook.py connect claude` to preview the settings diff.
+Use `codex` or `agy` for the other clients. Append `--apply` to back up and install.
+`disconnect claude` previews the restore. With `--apply` it restores the saved files,
+including any older settings, so preserve later edits first. Backups live in `~/.dugerior-backups`.
+Native memory settings stay unchanged. At session start the hook reads `profile` and
+searches the project folder name. Save on the board first and keep only a local pointer.
+The stop hook can remind once. It cannot force an agent to follow the rule.
+
+`python3 dugerior_hook.py import` lists Claude memory files. Append a listed relative
+path to send that file. Review it first. Secret detection is heuristic. Originals stay in place.
+For cloud threads run `bash cloud-setup.sh` and supply DUGERIOR_BOARD and DUGERIOR_KEY_HEX
+through the environment. SYNAP_KART and SYNAP_ANAHTAR_HEX still work.
+Use the existing relay address for remote access. A private LAN address works only on that network.
+
+Reads, discovery, writes and hooks default to 25, 60, 45 and 5 seconds. Override DUGERIOR_READ_TIMEOUT, DUGERIOR_DEEP_TIMEOUT,
+DUGERIOR_WRITE_TIMEOUT, DUGERIOR_HOOK_TIMEOUT and DUGERIOR_BACKOFF (60 seconds).
+Offline reads show the timestamp of a matching local reply. Note writes queue in order.
+Check `python3 dugerior_hook.py status` or run `python3 dugerior_hook.py flush` to retry.
+If history changed after a lost reply, inspect the review file and board history before resending.
+Cache and queue files are private plaintext under ~/.cache/dugerior or DUGERIOR_DATA.
+
+For a trusted chat with Python, set DUGERIOR_BOARD and run `python3 dugerior_board.py pack`.
+Enter the same hex key at the hidden prompt. The resulting dugerior-chat.txt is executable
+with Python and contains the full access key in plaintext. Anyone receiving it has board access.
+Keep it private. No additional port or credential is created.

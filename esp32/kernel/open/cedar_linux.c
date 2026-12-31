@@ -33,6 +33,7 @@
 #include "cedar_div.h"
 #include "cedar_keys.h"
 #include "cedar_reject.h"
+#include "cedar_tx.h"
 #pragma pop_macro("current")
 
 static_assert(sizeof(mac_desc_t) == 12 && RX_POOL == 4 && TXQ_COUNT == 2);
@@ -55,10 +56,26 @@ static bool more_rx, initial_ack;
 static struct net_device *net;
 static struct {
 	tx_frame_t frame;
-	unsigned int attempt, epoch, eth_len;
+	unsigned int epoch;
 	unsigned long deadline;
-	bool initial_m4;
+	u16 eth_len;
+	u8 attempt;
+	bool initial_m4:1, critical:1;
 } queue[2];
+static_assert(TX_RETRY_LIMIT + 3 < 255 && STA_MAX_TX <= 65535);
+static struct cedar_tx_stats tx_stats;
+/* Previous ILP32 queue used five words per frame beyond tx_frame_t.
+ * Include the optional GPIO deadline in the budget. */
+static_assert(sizeof(queue) + sizeof(tx_stats) + sizeof(unsigned long) <=
+	      2 * (sizeof(tx_frame_t) + 20));
+
+void cedar_read_tx(struct cedar_tx_stats *out)
+{
+	out->rate = READ_ONCE(tx_stats.rate);
+	out->retry = READ_ONCE(tx_stats.retry);
+	out->deauth = READ_ONCE(tx_stats.deauth);
+}
+
 static struct {
 	struct synap_ag_ayar input;
 	char name[33];
@@ -111,9 +128,12 @@ void cedar_diag_set_stage(const char *stage)
 		diag.stage = stage;
 }
 
+static unsigned deaf;
+static bool unheard;	/* a join frame of this attempt was never acknowledged */
 void cedar_diag_attempt_begin(void)
 {
 	diag.attempt++;
+	unheard = false;
 	memset(diag.rejected, 0, sizeof(diag.rejected));
 	diag.ch_num = 0;
 	diag.last_ch = 0;
@@ -131,6 +151,8 @@ void cedar_diag_fail(const char *src, int err, int reason, unsigned int retry_s)
 {
 	const char *st = diag.stage ?: "unknown";
 
+	if (diag.found && unheard)
+		WRITE_ONCE(deaf, deaf + 1);
 	if (cedar_diag_verbose()) {
 		pr_info("cedar: %s err=%d stage=%s reason=%d retry=%us\n",
 			src, err, st, reason, retry_s);
@@ -144,6 +166,7 @@ void cedar_diag_fail(const char *src, int err, int reason, unsigned int retry_s)
 
 void cedar_diag_carrier_up(void)
 {
+	WRITE_ONCE(deaf, 0);
 	if (cedar_diag_verbose()) {
 		pr_info("cedar: carrier up try=%u ch=%u\n", diag.attempt, diag.last_ch);
 	} else {
@@ -410,6 +433,10 @@ static void power_down(void)
 	powered = false;
 }
 
+/* Some power-ons leave the transmitter too weak: beacons arrive, but our join frames go unacknowledged after every retry.
+ * Six of 40 measured boots. Another full calibration never cured it, a chip reset always did. Count such attempts for user space. */
+unsigned cedar_deaf(void) { return READ_ONCE(deaf); }
+
 /* cedarphy init_data fields with automatic crystal selection and a 15 dBm ceiling. */
 static int power_up(void)
 {
@@ -457,6 +484,12 @@ static int power_up(void)
 		/* cedar_init.c skips calibration data on reentry. */
 		phy_rc = register_chipv7_phy(NULL, NULL, 0);
 	}
+#ifdef SYNAP_OLCUM
+	if (cal && first_init) {	/* OLCUM: calibration results, synthesiser records then saved block and RX DC */
+		for (int i = 12; i < 180; i += 56) pr_info("KAL %d %*phN\n", i, 56, cal + i);
+		for (int i = 1036; i < 1388; i += 44) pr_info("KAL %d %*phN\n", i, 44, cal + i);
+	}
+#endif
 	kfree_sensitive(cal);
 	diag_log("pwr stage=phy init=%d rc=%d\n", first_init, phy_rc);
 	coex_bt_high_prio();
@@ -484,6 +517,40 @@ static int power_up(void)
 	return 0;
 }
 
+#ifdef SYNAP_OLCUM
+/* OLCUM: every radio register once per boot, at the moment the network is found */
+u8 cedar_hal_i2c_read(u8 block, u8 host, u8 reg);
+static void dokum(void)
+{
+	static const u32 r[][2] = { { 0x3ff45000, 64 }, { 0x3ff46000, 64 }, { 0x3ff4e000, 128 }, { 0x3ff5c000, 64 },
+		{ 0x3ff5c400, 64 }, { 0x3ff5c800, 64 }, { 0x3ff5cc00, 128 }, { 0x3ff5d000, 64 }, { 0x3ff48000, 56 },
+		{ 0x3ff66000, 8 }, { 0x3ff000c0, 8 }, { 0x3ff5a000, 24 } };
+	static const u8 b[][2] = { { 0x62, 1 }, { 0x63, 0 }, { 0x64, 0 }, { 0x66, 4 }, { 0x67, 1 }, { 0x68, 3 }, { 0x6a, 2 }, { 0x6b, 2 } };
+	static bool oldu;
+
+	if (oldu)
+		return;
+	oldu = true;
+	for (int i = 0; i < ARRAY_SIZE(b); i++) {
+		u8 v[16];
+
+		for (int k = 0; k < 16; k++)
+			v[k] = cedar_hal_i2c_read(b[i][0], b[i][1], k);
+		pr_info("I2C %x %*phN\n", b[i][0], 16, v);
+	}
+	for (int i = 0; i < ARRAY_SIZE(r); i++)
+		for (u32 a = r[i][0]; a < r[i][0] + 4 * r[i][1]; a += 32) {
+			u32 v[8];
+
+			for (int k = 0; k < 8; k++)
+				v[k] = reg(a + 4 * k);
+			pr_info("YAZ %x %*phN\n", a, 32, v);
+		}
+}
+#else
+static void dokum(void) { }
+#endif
+
 static int tune(unsigned channel)
 {
 	int rc = 0;
@@ -507,18 +574,30 @@ static int tune(unsigned channel)
 
 static bool launch(unsigned q)
 {
-	queue[q].frame.rate = q == TXQ_DATA ?
-		tx_attempt_rate(data_rates, queue[q].attempt, queue[q].frame.len) : sta->rate;
-	if (queue[q].frame.rate >= TX_HT)
+	tx_frame_t *f = &queue[q].frame;
+	unsigned attempt = queue[q].attempt;
+
+	f->rate = cedar_basic(q == TXQ_CTRL, queue[q].critical, attempt) ?
+		sta->rate : tx_attempt_rate(data_rates, attempt, f->len);
+	if (f->rate >= TX_HT)
 		return false;
+	/* Retransmit this MPDU only. Preserve sequence and CCMP PN. */
+	cedar_mark_retry(f->payload, attempt);
 	queue[q].deadline = jiffies + HZ;
-	return tx_dma_start(ESP32_WMAC, &radio->tx, q, &queue[q].frame,
-			    &sta->ht, queue[q].attempt, esp_random());
+	if (!tx_dma_start(ESP32_WMAC, &radio->tx, q, f,
+			  &sta->ht, attempt, esp_random()))
+		return false;
+	if (q == TXQ_DATA) {
+		WRITE_ONCE(tx_stats.rate, f->rate);
+		if (attempt)
+			WRITE_ONCE(tx_stats.retry, tx_stats.retry + 1);
+	}
+	return true;
 }
 
 static bool submit(unsigned q, size_t n)
 {
-	if (!n || n > STA_MAX_TX || sta_tx_paused(sta, now_ms()))
+	if (n < 2 || n > STA_MAX_TX || sta_tx_paused(sta, now_ms()))
 		return false;
 	const u8 *f = queue[q].frame.payload;
 	queue[q].initial_m4 = q == TXQ_CTRL && n >= 39 && tx_clear_key_reply(f, n) &&
@@ -545,8 +624,20 @@ static void finish(void)
 {
 	tx_events_t events = tx_dma_events(ESP32_WMAC);
 	if (events.done && ++power_count == 5) {
-		tx_pwctrl_background(1, 0);
+		static int logged;
+		int v[10];
+
+		/* Measure and follow the synthesiser, but never change the gain. On this board the detector reads
+		 * 17.5-18 dBm whatever the gain is, so the loop lowered the power without end (11 dB in two minutes)
+		 * until the access point stopped hearing us. The calibrated 15 dBm from power_up stays. */
+		tx_pwctrl_background(0, 0);
 		power_count = 0;
+		cedar_track(v);
+		if (abs(v[0] - logged) >= 4) {
+			logged = v[0];
+			pr_info("cedar: power corr=%d meas=%d err=%d n=%d b=%d g=%d pa=%x back=%d att=%d vdd=%d\n",
+				v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9]);
+		}
 	}
 	for (int q=0; q<2; q++) {
 		tx_completion_t c;
@@ -558,7 +649,8 @@ static void finish(void)
 			continue;
 		}
 		tx_result_t result = tx_result(c.pmd, c.collision || c.timeout,
-					       queue[q].attempt, TX_RETRY_LIMIT,
+					       queue[q].attempt,
+					       cedar_limit(TX_RETRY_LIMIT, queue[q].frame.payload[0]),
 					       queue[q].epoch, sta->tx_epoch);
 		if (result == TX_RETRY && !sta_tx_paused(sta, now_ms())) {
 			queue[q].attempt++;
@@ -567,6 +659,8 @@ static void finish(void)
 		}
 		if (q == TXQ_CTRL) {
 			u8 fc = queue[q].frame.len >= 24 ? queue[q].frame.payload[0] : 0xff;
+			if ((fc == 0xb0 || fc == 0x00 || fc == 0x20) && result != TX_ACKED)
+				unheard = true;
 			if (fc == 0xb0)
 				diag_log("auth tx_done ack=%d tries=%u\n",
 					 result == TX_ACKED, queue[q].attempt + 1);
@@ -602,6 +696,7 @@ int cedar_send(struct sk_buff *skb)
 {
 	if (!cedar_can_send() || skb_linearize(skb))
 		return -EBUSY;
+	queue[TXQ_DATA].critical = cedar_critical(skb->data, skb->len);
 	queue[TXQ_DATA].eth_len = skb->len;
 	size_t n = sta_encapsulate(sta, skb->data, skb->len,
 				   queue[TXQ_DATA].frame.payload);
@@ -635,6 +730,7 @@ static void event(sta_event_t ev)
 		diag.ch_active = true;
 		diag.found = true;
 		diag_log("found ch=%u rssi=%d\n", s->channel, diag.last_rssi);
+		dokum();
 		wmac_filter(ESP32_WMAC, s->mac, s->bssid);
 		break;
 	case STA_SEND_REQUEST:
@@ -716,6 +812,8 @@ static void log_mgmt_rx(const u8 *f, size_t n)
 		diag_log("assoc rx status=%u\n", status);
 	} else if (fc == 0xa0 || fc == 0xc0) {
 		unsigned int reason = f[24] | ((unsigned int)f[25] << 8);
+		if (fc == 0xc0)
+			WRITE_ONCE(tx_stats.deauth, reason);
 		diag_log("%s rx reason=%u\n", fc == 0xa0 ? "disassoc" : "deauth", reason);
 	}
 }

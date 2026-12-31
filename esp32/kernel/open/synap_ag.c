@@ -17,6 +17,7 @@
 #include <linux/uaccess.h>
 #include <linux/ip.h>
 #include <linux/udp.h>
+#include <net/arp.h>
 #include <net/ip.h>
 #include "cedar_linux.h"
 #include "synap_ag.h"
@@ -31,6 +32,15 @@ static struct sk_buff_head giden;
 static struct synap_ag_ayar ayar;	/* durum_kilit */
 static DECLARE_COMPLETION(kapandi);
 static struct synap_ag_durum durum;
+#ifdef ISIK
+/* The radio thread keeps running while synap waits for a command. durum_kilit held. */
+static unsigned long isik_son;
+static void isik_ayarla(unsigned int sec)
+{
+	isik_son = sec ? ((jiffies + sec * HZ) ?: 1) : 0;
+	writel(BIT(2), (void __iomem *)(sec ? 0x3ff44008 : 0x3ff4400c));
+}
+#endif
 static bool acik;
 static bool adresli;	/* wlan0 has an IP address */
 static struct { s16 sira, sonuc; } anahtar[2];	/* latest install, 0 pairwise, 1 group */
@@ -187,6 +197,10 @@ out:
 static void durum_yaz(bool up, int reason, int err)
 {
 	spin_lock_bh(&durum_kilit);
+#ifdef ISIK
+	if (!up && isik_son)
+		isik_ayarla(0);
+#endif
 	durum = (struct synap_ag_durum){ up, reason, err };
 	spin_unlock_bh(&durum_kilit);
 	if (up)
@@ -216,6 +230,22 @@ static void gonder(void)
 	}
 	if (READ_ONCE(acik) && netif_running(ag) && netif_queue_stopped(ag))
 		netif_wake_queue(ag);
+}
+
+/* Some access points lose the broadcast that asks for our address, so neighbours stop finding the board.
+ * Announce the address instead of waiting to be asked. */
+#define DUYURU (10*HZ)
+static void duyur(void)
+{
+	static unsigned long son;
+	__be32 ip;
+
+	if (time_before(jiffies, son + DUYURU))
+		return;
+	son = jiffies;
+	ip = inet_select_addr(ag, 0, RT_SCOPE_UNIVERSE);
+	if (ip)
+		arp_send(ARPOP_REQUEST, ETH_P_ARP, ip, ag, ip, NULL, ag->dev_addr, NULL);
 }
 
 static int ag_gorevi(void *unused)
@@ -278,6 +308,12 @@ static int ag_gorevi(void *unused)
 			continue;
 		}
 		if (etkin) {
+#ifdef ISIK
+			spin_lock_bh(&durum_kilit);
+			if (isik_son && time_after_eq(jiffies, isik_son))
+				isik_ayarla(0);
+			spin_unlock_bh(&durum_kilit);
+#endif
 			r = cedar_poll(&reason);
 			if (r < 0)
 				err_src = "poll";
@@ -294,6 +330,7 @@ static int ag_gorevi(void *unused)
 				durum_yaz(true, 0, 0);
 				cedar_diag_carrier_up();
 			}
+			duyur();
 			gonder();
 		}
 	}
@@ -373,21 +410,38 @@ static int ag_ozel(struct net_device *d, struct ifreq *ifr, void __user *veri, i
 	case SYNAP_AG_TEMIZLE:	/* drop unused file entries without /proc/sys/vm/drop_caches */
 		drop_slab();
 		return 0;
+#ifdef ISIK
+	case SYNAP_AG_ISIK: {
+		unsigned int sec;
+
+		if (!capable(CAP_NET_ADMIN))
+			return -EPERM;
+		if (copy_from_user(&sec, veri, sizeof(sec)))
+			return -EFAULT;
+		if (sec > 13)
+			return -EINVAL;
+		spin_lock_bh(&durum_kilit);
+		isik_ayarla(durum.bagli ? sec : 0);
+		spin_unlock_bh(&durum_kilit);
+		return 0;
+	}
+#endif
 	case SYNAP_AG_KAYIT: {
 		char s[SYNAP_AG_KAYIT_BOY];
-		int n;
+		struct cedar_tx_stats tx;
+		int n, v[10];
 
 		if (!capable(CAP_NET_ADMIN))
 			return -EPERM;
 
 		spin_lock_bh(&durum_kilit);
-		if (!durum.bagli) {
-			spin_unlock_bh(&durum_kilit);
-			return -ENOTCONN;
-		}
-		n = scnprintf(s, sizeof(s), "grp %d rc 0x%x, pair rc 0x%x, slots 0x%x, rx %lu bcast %lu drop %lu, tx %lu drop %lu\n",
+		cedar_read_tx(&tx);
+		cedar_track(v);
+		n = scnprintf(s, sizeof(s), "g%d/%d p%d s%x rx %lu bcast %lu drop %lu tx %lu drop %lu rate %u retry %u deauth %u deaf %u pw %d/%d/%d/%d t%d/%d pa%x b%d a%d v%d\n",
 			      anahtar[1].sira, anahtar[1].sonuc, anahtar[0].sonuc, readl((void __iomem *)0x3ff73814),
-			      d->stats.rx_packets, d->stats.multicast, d->stats.rx_dropped, d->stats.tx_packets, d->stats.tx_dropped);
+			      d->stats.rx_packets, d->stats.multicast, d->stats.rx_dropped, d->stats.tx_packets, d->stats.tx_dropped,
+			      tx.rate, tx.retry, tx.deauth, cedar_deaf(),
+			      v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9]);
 		spin_unlock_bh(&durum_kilit);
 		return copy_to_user(veri, s, n + 1) ? -EFAULT : 0;
 	}
@@ -495,3 +549,20 @@ birak:
 	return r;
 }
 late_initcall_sync(ag_kur);
+
+/* After a power-on, EN or brownout reset (codes 1 and 15) about one radio start in six came up with a transmitter
+ * nobody heard, whatever its calibration said. A digital system reset always cured it, so do that once, first thing.
+ * It reports code 3, which cannot loop. */
+static int __init synap_temiz_acilis(void)
+{
+	u32 kod = readl((void __iomem *)0x3ff48034) & 63;
+
+	if (kod == 1 || kod == 15) {
+		pr_info("synap_ag: reset %u, restarting once for the radio\n", kod);
+		writel(readl((void __iomem *)0x3ff48000) | BIT(31), (void __iomem *)0x3ff48000);
+		for (;;)
+			;
+	}
+	return 0;
+}
+early_initcall(synap_temiz_acilis);

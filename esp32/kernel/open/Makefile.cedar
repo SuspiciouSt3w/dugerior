@@ -37,3 +37,4 @@ quiet_cmd_cedar = LD      $@
       cmd_cedar = $(LD) -r --no-relax -T $(src)/cedar.ld -o $@ $(real-prereqs:%/cedar.ld=)
 $(obj)/cedar.o: $(addprefix $(obj)/,$(cedar-objs-all)) $(src)/cedar.ld FORCE
 	$(call if_changed,cedar)
+CFLAGS_synap_ag.o += $(SYNAP_LIGHT)

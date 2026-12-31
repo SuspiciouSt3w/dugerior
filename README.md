@@ -57,6 +57,7 @@ return {
 }
 ```
 
+- `memory_save` (`npx dugerior save NOTE < lines`): creates or updates a note from short lines such as `s summary`, `r result`, `v speed=27.5`, `l = other-note` and `t worked`. The card, links, score and merging are done for the agent, as one change with one undo number. On the ESP32 board, `f` adds a check and `i ! other-note n.loss < m.loss` a relation that is active only while its condition holds.
 - `memory_brief` (`npx dugerior brief [GROUP] [OFFSET]`): scans up to 20 notes with their cards and link/score status without loading note bodies.
 - `memory_card` (`npx dugerior card NOTE SUMMARY`): adds or updates a note’s Lua card while preserving YAML frontmatter, body text, and undo history.
 - `memory_info` (`npx dugerior info NOTE`): returns the parsed card, scores, and direct links without reading the note body.
@@ -92,6 +93,14 @@ Setup lists detected clients and asks before changing settings. It supports Clau
 
 **Privacy.** Notes are plain text. Keep passwords and keys out of them. An agent may send the passages it reads to its model provider.
 
+### Use an ESP32 board as the memory
+
+```sh
+npx dugerior setup --board
+```
+
+It asks once for the board address and key, then connects Claude Code, Codex and Antigravity. New sessions read the board first and save to it themselves. In a cloud session, set `DUGERIOR_BOARD` and `DUGERIOR_KEY_HEX` and run `npx dugerior setup --board --yes` in the setup script. Undo with `npx dugerior remove --board`.
+
 ## Use Dugerior in Obsidian
 
 Install the desktop engine and [Obsidian plugin](obsidian/README.md) into an existing vault:
@@ -121,7 +130,7 @@ Clone with `git clone https://github.com/SuspiciouSt3w/dugerior.git` and run `np
 
 ```sh
 npm run pack:local
-npx --offline --yes --package ./dist/dugerior-0.5.0.tgz dugerior demo
+npx --offline --yes --package ./dist/dugerior-0.7.0.tgz dugerior demo
 ```
 
 Desktop binaries are included for macOS and Linux on x64 and ARM64 (Windows requires WSL).

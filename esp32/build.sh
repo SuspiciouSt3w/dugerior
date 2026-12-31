@@ -14,10 +14,16 @@ esac
 stage=${1:-all}
 [[ $# -le 1 ]] || die "usage: ./build.sh [toolchain|kernel|programs|image|all]"
 case "$stage" in toolchain|kernel|programs|image|all) ;; *) die "unknown stage: $stage" ;; esac
+case ${LIGHT:-0} in
+    0) light_flag= ;;
+    2) light_flag=-DISIK=2 ;;
+    *) die "LIGHT must be 0 or 2" ;;
+esac
 WIFI=${WIFI-open}
 case "$WIFI" in
     open) ;;
-    vendor) echo "WARNING: vendor Wi-Fi is for local use only, do not redistribute" >&3 ;;
+    vendor) [[ -z $light_flag ]] || die "LIGHT=2 requires open Wi-Fi"
+            echo "WARNING: vendor Wi-Fi is for local use only, do not redistribute" >&3 ;;
     *) die "WIFI must be open or vendor" ;;
 esac
 
@@ -155,7 +161,7 @@ kernel() {
     export KBUILD_BUILD_TIMESTAMP='Sun Dec 27 10:50:29 UTC 2026'
     mkdir -p "$d/obj"
     cp "$ROOT/kernel/linux.config" "$d/obj/.config"
-    local cmd=(make -C "$d/linux" O="$d/obj" ARCH=xtensa CROSS_COMPILE="$T-")
+    local cmd=(make -C "$d/linux" O="$d/obj" ARCH=xtensa CROSS_COMPILE="$T-" SYNAP_LIGHT="$light_flag")
     "${cmd[@]}" olddefconfig
     grep -Fx 'CONFIG_SYNAP_WIFI=y' "$d/obj/.config" || die "Wi-Fi driver disabled"
     "${cmd[@]}" -j"$JOBS" xipImage
@@ -192,10 +198,10 @@ programs() {
     mkdir -p "$d/objects"
     (cd "$d/objects"
     local cc=("$T-gcc" -c -ffile-prefix-map="$ROOT"=. --sysroot="$SR" -B"$TC/lx6lib/" -Os -std=gnu99 -mabi=call0 -mfdpic -mauto-litpools -static)
-    "${cc[@]}" -ffunction-sections -Wall -DYAZILIR -DAG -DDHCP -DSIFRELI \
+    "${cc[@]}" -ffunction-sections -Wall -DYAZILIR -DAG -DDHCP -DSIFRELI $light_flag \
         '-DAG_ADI="wlan0"' -I"$p" -I"$M" "$p/synap.c" "$M/monocypher.c"
-    "${cc[@]}" -DYOL=160 -DAKB=1024 -DBLOK=4080 -DKOVA=2048 -DSAYAC=512 -DDAR=1 -DIMZA=24 -DKART \
-        "$p/hafiza.c"
+    "${cc[@]}" -DYOL=160 -DAKB=1024 -DBLOK=4080 -DKOVA=2048 -DSAYAC=512 -DDAR=1 -DIMZA=24 -DKART -DLUA_KART \
+        -ffunction-sections -fdata-sections -I"$S" "$p/hafiza.c"
     "${cc[@]}" -ffunction-sections -fdata-sections -DLUAI_MAXCCALLS=60 \
         -I"$S" "$p/kart-lua.c" \
         "$S"/l{api,code,ctype,debug,do,func,gc,lex,mem,object,opcodes,parser,state,string,table,tm,undump,vm,zio,auxlib,baselib,tablib,strlib,mathlib,iolib,dump}.c)
@@ -269,7 +275,15 @@ image() {
     limit "$d/bootloader.bin" 28672
     limit "$d/partitions.bin" 4096
     limit "$d/loader.bin" 65536
-    limit "$d/root.bin" 524288
+    limit "$d/root.bin" 983040
+    (cd "$ROOT/tools" && python3 -B - "$d" <<'PYROOT'
+from pathlib import Path
+import sys
+from flash import check_root
+images = Path(sys.argv[1])
+check_root((images / "kernel.bin").read_bytes(), (images / "root.bin").stat().st_size)
+PYROOT
+    )
     if [[ $WIFI == open ]]; then open_notices; fi
     (cd "$d"
      sha256sum bootloader.bin partitions.bin loader.bin kernel.bin root.bin > SHA256SUMS

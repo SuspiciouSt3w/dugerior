@@ -113,7 +113,7 @@ static int listele(int c, const char *yol)
 	char g[512] __attribute__((aligned(8))); int f = open(yol, O_RDONLY | O_DIRECTORY | O_CLOEXEC), n, i;
 	struct giris { unsigned long long i; long long o; unsigned short boy; unsigned char tur; char ad[]; } *e;
 	if (f < 0) return 1;
-	while ((n = syscall(SYS_getdents64, f, g, sizeof g)) > 0) for (i = 0; i < n; i += e->boy) { e = (void *)(g + i); metin(c, e->ad); metin(c, e->tur == 4 ? "/\n" : "\n"); }
+	while ((n = syscall(SYS_getdents64, f, g, sizeof g)) > 0) for (i = 0; i < n; i += e->boy) { e = (void *)(g + i); if (!strncmp(e->ad,"aglar.bin",9) || !strncmp(e->ad,"anahtarlar.bin",14)) continue; metin(c, e->ad); metin(c, e->tur == 4 ? "/\n" : "\n"); }
 	close(f); return 0;
 }
 static int dosya(int c, const char *yol)
@@ -122,6 +122,7 @@ static int dosya(int c, const char *yol)
 	while ((n = read(f, hat + 3, PARCA)) > 0) if (yolla(c, 0, n)) break;
 	close(f); return n < 0;
 }
+#include "aglar.c"
 static int sistem(int c, char **a, int n)
 {
 	struct sysinfo s; struct ifreq r = { .ifr_name = AG_ADI }; const char *k = n > 2 ? a[2] : "";
@@ -129,12 +130,16 @@ static int sistem(int c, char **a, int n)
 		sysinfo(&s); metin_sayi(c, "total ", s.totalram * s.mem_unit / 1024); metin_sayi(c, " KB, free ", s.freeram * s.mem_unit / 1024);
 		metin_sayi(c, " KB, processes ", s.procs); metin_sayi(c, ", uptime ", s.uptime); metin(c, " s\n"); return 0;
 	}
+	if (!strcmp(k, "ag")) {	/* driver counters and the reset history */
+		char t[256]; r.ifr_data = t; if (ioctl(D.ag, SIOCDEVPRIVATE + 5, &r)) return 1;
+		metin(c, t); dosya(c, ACILIS); return 0;
+	}
 	if (!strcmp(k, "kayit")) { kayit(c, 4096); return 0; }
 	if (!strcmp(k, "surecler")) { if (ioctl(D.ag, SIOCDEVPRIVATE + 2, &r)) return 1; kayit(c, 1400); return 0; }	/* writes to the kernel log */
 	if (!strcmp(k, "dizin")) return listele(c, n > 3 ? a[3] : "/");
-	if (!strcmp(k, "dosya") && n > 3) return dosya(c, a[3]);
+	if (!strcmp(k, "dosya") && n > 3) return strstr(a[3],"aglar.bin") || strstr(a[3],"anahtarlar.bin") || strstr(a[3],"proc/") || strstr(a[3],"dev/") || strstr(a[3],"../") ? 1 : dosya(c, a[3]);
 	if (!strcmp(k, "yeniden")) return 0;	/* run after sending the reply */
-	metin(c, "sistem bellek | surecler | kayit | dizin PATH | dosya PATH | yeniden\n"); return 1;
+	metin(c, "sistem bellek | ag | surecler | kayit | dizin PATH | dosya PATH | yeniden\n"); return 1;
 }
 static void yeniden_basla(void)
 {
@@ -142,6 +147,19 @@ static void yeniden_basla(void)
 	ioctl(D.ag, SIOCSIFFLAGS, &r); sleep(1); umount("/notlar"); sync(); reboot(RB_AUTOBOOT);
 }
 /* Run queued script operations (kart.yaz, kart.ekle, kart.sil) and send their output to the client. */
+#ifdef DHCP
+/* Index refresh after an edit. A new request ends it, idle time finishes the job. */
+static int kapi;
+static void arka_bekle(pid_t p)
+{
+	while (!waitpid(p, NULL, WNOHANG)) {
+		struct pollfd q[2] = { { kapi, POLLIN }, { A.ws, POLLIN } }; poll(q, 2, 250);
+		if (q[1].revents && aktar_ileti() == 1) A.yeni = 1;
+		nabiz(); iz_at();
+		if (q[0].revents || A.yeni) { kill(p, SIGKILL); waitpid(p, NULL, 0); return; }
+	}
+}
+#endif
 static void sira_isle(int c)
 {
 	char y[32], *a[16]; int i, k, f, n, o[2]; pid_t p;
@@ -149,6 +167,9 @@ static void sira_isle(int c)
 		snprintf(y, sizeof y, NOTLAR "/.sira%03d", i); if ((f = open(y, O_RDONLY | O_CLOEXEC)) < 0) break;
 		for (n = 0; n < (int)sizeof satir - 1 && read(f, satir + n, 1) == 1 && satir[n] != '\n'; n++);
 		satir[n] = 0; k = ayir(satir, a);
+#ifdef DHCP
+		iz_at();
+#endif
 		if (k == 3 && !pipe2(o, O_CLOEXEC)) {
 			temizle(); p = vfork();
 			if (!p) { dup2(f, 0); dup2(o[1], 1); dup2(o[1], 2); execve("/hafiza", a, ortam); _exit(127); }
@@ -160,7 +181,7 @@ static void sira_isle(int c)
 }
 static void sifreli_istek(int c)
 {
-	struct timeval s = { 5 }; char *a[16], *q; int n = 0, k, d = 0, g[2], o[2], artik = 0, bitti = 0, na; pid_t p;
+	struct timeval s = { 5 }; char *a[16], *q; int n = 0, k, d = 0, g[2], o[2], artik = 0, bitti = 0, yazan = 0, erken = 0, na; pid_t p;
 	setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &s, sizeof s); setsockopt(c, SOL_SOCKET, SO_SNDTIMEO, &s, sizeof s);
 	if (el_sik(c)) { yaz(1, "TRACE port: wrong key or invalid request\n"); return; }
 	s.tv_sec = 60; setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &s, sizeof s); setsockopt(c, SOL_SOCKET, SO_SNDTIMEO, &s, sizeof s);
@@ -174,21 +195,33 @@ static void sifreli_istek(int c)
 	}
 	satir[n] = 0; na = ayir(satir, a); if (na < 2) return;
 	if (!strcmp(a[1], "sistem")) {	/* the client may omit the end message, drain available data to avoid a reset on close */
-		d = sistem(c, a, na); hat[3] = d; yolla(c, 1, 1);
+		if (na>=4 && !strcmp(a[2],"ag")) {
+            if (k>artik) memmove(hat+3,hat+3+artik,k-artik);
+            d=ag_komut(c,a,na,k-artik);
+        } else d = sistem(c, a, na);
+         hat[3] = d; yolla(c, 1, 1);
 		if (!d && na > 2 && !strcmp(a[2], "yeniden")) { if (c == SANAL) aktar_tur(2); else { shutdown(c, SHUT_WR); close(c); } yeniden_basla(); }
 		shutdown(c, SHUT_WR); while (read(c, hat, sizeof hat) > 0);
 		return;
 	}
-	if (!strcmp(a[1], "yaz") || !strcmp(a[1], "ekle") || !strcmp(a[1], "degistir") || !strcmp(a[1], "sil") || !strcmp(a[1], "geri") || !strcmp(a[1], "betik")) kirli = eski_dizin = 1;
-	if (eski_dizin && !strcmp(a[1], "oku")) {	/* indexing and reading a long note exceed memory together, build the index in a separate process first */
-		static char *k[] = { "hafiza", "durum", NULL };
-		int f = open("/dev/null", O_WRONLY | O_CLOEXEC); temizle(); kos(f, k); if (f >= 0) close(f);
-		eski_dizin = 0;
+	if (!strcmp(a[1], "yaz") || !strcmp(a[1], "ekle") || !strcmp(a[1], "degistir") || !strcmp(a[1], "sil") || !strcmp(a[1], "geri") || !strcmp(a[1], "kaydet") || !strcmp(a[1], "save") || !strcmp(a[1], "betik")) kirli = yazan = 1, adim = 0;
+	if (na == 3 && (!strcmp(a[1], "kaydet") || !strcmp(a[1], "save"))) snprintf(sonnot, sizeof sonnot, "%s", a[2]);
+#ifdef DHCP
+	iz_is(a[1]);
+	if (adim > 2 && na == 2 && (d = !strcmp(a[1], "noktalar") ? 0 : !strcmp(a[1], "cizgiler") ? 1 : -1) >= 0) {	/* ready answer, unchanged since the last edit */
+		while (!bitti && al(c) >= 0);
+		d = dosya(c, hazir_yol[d]); hat[3] = d; yolla(c, 1, 1); return;
 	}
+	d = 0;
+#endif
 	if (pipe2(g, O_CLOEXEC)) return;
 	if (pipe2(o, O_CLOEXEC)) { close(g[0]); close(g[1]); return; }
 	fcntl(g[1], F_SETPIPE_SZ, 4096); fcntl(o[1], F_SETPIPE_SZ, 4096);
-	temizle(); p = vfork();
+	temizle();
+#ifdef DHCP
+	if (yazan && strcmp(a[1], "betik")) a[0] = "hizli";
+#endif
+	p = vfork();
 	if (!p) { dup2(g[0], 0); dup2(o[1], 1); dup2(o[1], 2); if (!strcmp(a[1], "betik")) execve("/lua", a + 1, ortam); else execve("/hafiza", a, ortam); _exit(127); }
 	close(g[0]); close(o[1]);
 	if (p > 0) {	/* hafiza reads all input before writing. An early exit can cause EPIPE. */
@@ -196,7 +229,17 @@ static void sifreli_istek(int c)
 		while (!bitti && (k = al(c)) >= 0) tam_yaz(g[1], hat + 3, k);
 		if (!bitti && k == -2) kill(p, SIGKILL);	/* discard partial notes */
 		close(g[1]); g[1] = -1;
+#ifdef DHCP
+		while (cikti_bekle(o[0]), (k = read(o[0], hat + 3, PARCA)) > 0) {
+			if (yazan && !hat[2 + k]) { k--; erken = 1; }
+			if ((k && yolla(c, 0, k)) || erken) break;
+		}
+		if (erken) {	/* the edit is safe, answer before the index is refreshed */
+			close(o[0]); hat[3] = 0; yolla(c, 1, 1); if (c == SANAL) aktar_tur(2); arka_bekle(p); return;
+		}
+#else
 		while ((k = read(o[0], hat + 3, PARCA)) > 0) if (yolla(c, 0, k)) break;
+#endif
 		close(o[0]); o[0] = -1; waitpid(p, &d, 0);
 		if (strcmp(a[1], "betik")) olum = WIFSIGNALED(d) && WTERMSIG(d) == SIGKILL ? olum + 1 : 0;
 		if (WIFSIGNALED(d)) metin_sayi(c, WTERMSIG(d) == SIGALRM ? "\ntimeout, stopped by signal " : "\nprogram crashed, signal ", WTERMSIG(d));

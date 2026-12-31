@@ -15,13 +15,13 @@ ROOT = Path(__file__).resolve().parents[1]
 SIZE = 4194304
 SECTOR = 4096
 NOTES = 0x380000
-# Maximum file lengths, including the two deliberately stricter image limits.
+# Maximum file lengths, including the deliberately stricter kernel limit. The root partition ends where the notes begin.
 LAYOUT = (
     (0x1000, "bootloader.bin", 0x7000),
     (0x8000, "partitions.bin", SECTOR),
     (0x10000, "loader.bin", 0x10000),
     (0xD0000, "kernel.bin", 1826816),
-    (0x290000, "root.bin", 524288),
+    (0x290000, "root.bin", 983040),
 )
 
 
@@ -98,21 +98,35 @@ def backup(esp, verify_chip=False):
     return path
 
 
+def check_root(kernel, size):
+    # Old kernels round the 0xf0000 window down to 512 KiB. Check the built-in device tree.
+    if size <= 524288:
+        return
+    node = kernel.partition(b"flash@40290000\0")[2].partition(b"partitions\0")[0]
+    check(size <= NOTES - 0x290000 and b"mtd-rom\0" in node and
+          bytes.fromhex("40290000 00100000") in node[:128],
+          "Large root.bin requires the matching kernel with a 1 MiB flash window.")
+
+
 def package_images(directory, update=False):
     hashes = {}
     for line in (directory / "SHA256SUMS").read_text(encoding="ascii").splitlines():
         match = re.fullmatch(r"([0-9a-f]{64})  ([a-z0-9.]+)", line)
         check(match and match[2] not in hashes, "Malformed SHA256SUMS.")
         hashes[match[2]] = match[1]
-    check(set(hashes) == {name for _, name, _ in LAYOUT}, "Unexpected image manifest.")
+    pair = {"kernel.bin", "root.bin"}
+    check(set(hashes) == {name for _, name, _ in LAYOUT} or (update and set(hashes) == pair),
+          "Unexpected image manifest.")
     parts = []
     for offset, name, limit in LAYOUT:
-        if update and name not in ("kernel.bin", "root.bin"):
+        if update and name not in pair:
             continue
         data = (directory / name).read_bytes()
         check(0 < len(data) <= limit, f"Invalid {name} size (limit {limit} bytes).")
         check(digest(data) == hashes[name], f"SHA256 mismatch for {name}")
         parts.append((offset, name, data))
+    files = {name: data for _, name, data in parts}
+    check_root(files["kernel.bin"], len(files["root.bin"]))
     return parts
 
 

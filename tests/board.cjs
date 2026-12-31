@@ -77,6 +77,8 @@ fs.writeFileSync(
     "    sys.stdout.write('test 1/1\\n' + MARKDOWN)",
     "elif cmd == 'score-prefix': print('MD:' + MARKDOWN.encode().hex())",
     "elif cmd == 'degistir': print('OK')",
+    "elif cmd == 'kaydet':",
+    "    sys.stdout.write('change 1: test.md (undo number: 1)\\n')",
     "elif cmd == 'yaz':",
     '    if len(argv) < 2:',
     "        sys.stderr.write(f'missing yaz name: {argv!r}\\n')",
@@ -135,6 +137,7 @@ try {
   run(['write','test','overwrite'], {}, false);
   run(['card','test','new card'], {}, false);
   assert.equal(cli(['feedback','test','fast']).changed, true);
+  assert.match(run(['save','test','s Short lines\nt worked']), /undo number/);
   const recordOut = run(['record', 'return braking(4,2,1024)'], { DUGERIOR_PYTHON: fakePython });
   assert.match(JSON.parse(recordOut).note, /^run-/);
   const calls = fs
@@ -150,6 +153,7 @@ try {
     calls.some((call) => call.argv[0] === 'oku' && call.argv[1] === 'test' && call.argv[2] === '1')
   );
 
+  assert.equal(calls.find(call => call.argv[0] === 'kaydet').stdin, 's Short lines\nt worked');
   const change = calls.find(call => call.argv[0] === 'degistir');
   const [before,after] = change.stdin.split('\0');
   assert.ok(boardNoteMarkdown.startsWith(before));

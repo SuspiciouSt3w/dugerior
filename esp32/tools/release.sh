@@ -27,7 +27,7 @@ mkdir -p "$img"/{tools,bridge} "$src"/{configs,relink/objects,notices,archives}
 cp out/open/{bootloader,loader,partitions,kernel,root}.bin out/open/{SHA256SUMS,SOURCES.txt} "$img/"
 cp install.py INSTALL-WITH-AI.md LICENSE "$img/"
 cp tools/{flash,make_record}.py "$img/tools/"
-cp bridge/synap_kopru.py "$img/bridge/"
+cp bridge/{dugerior_board,dugerior_hook,synap_kopru}.py bridge/cloud-setup.sh "$img/bridge/"
 cp -R out/open/notices "$img/"
 diff -r licenses "$img/notices/licenses" || fail "rebuild image with current notices"
 cmp LICENSES.md "$img/notices/LICENSES.md" || fail "stale licensing guide"
@@ -37,7 +37,7 @@ cp --parents build.sh flash.sh install.py INSTALL-WITH-AI.md OFFLINE.md README.m
     programs/*.[ch] programs/lua.patch loader/{stub.ld,start.S,stub.c,partitions.csv} \
     tools/{bootloader.config,bootloader.sh,check_bootloader.py,toolchain.sh,mkcramfs.c,flash.py,make_record.py} \
     tools/{no-network.py,link.sh,relink.sh,release.sh,release_scan.py,archives.sh,archives.sha256} \
-    tools/uclibc/{config,tlsdesc.h,gen_tlsdesc.c} bridge/synap_kopru.py tests/{*.py,wpa.sh,wpa_state.c} \
+    tools/uclibc/{config,tlsdesc.h,gen_tlsdesc.c} bridge/{dugerior_board,dugerior_hook,synap_kopru}.py bridge/cloud-setup.sh tests/{*.py,wpa.sh,wpa_state.c} \
     "$src/"
 find kernel/open -type f ! -name '._*' -exec cp --parents -t "$src" {} +
 cp out/open/SOURCES.txt "$src/"

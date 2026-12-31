@@ -6508,12 +6508,14 @@ function parseBoardCard(prefix) {
   const lines = block[1].split('\n');
   for (const [i, line] of lines.entries()) {
     if (i < lines.length - 1 && !line.trimEnd().endsWith(',')) return;
-    const metric = /^ *(speed_m_s|limit_m|samples_per_group|low_friction_pass|high_friction_pass|angle_deg|samples|min_range_m|max_range_m|max_height_m) *= *(\d{1,5}(?:\.\d{1,4})?),? *$/.exec(line);
-    if (metric) {
+    const metric = /^ *([A-Za-z_][A-Za-z0-9_]{0,31}) *= *(-?\d{1,9}(?:\.\d{1,6})?),? *$/.exec(line);
+    if (metric && !/^(?:summary|condition|result|evidence|next|rerun|check)$/.test(metric[1])) {
       if (Object.hasOwn(card, metric[1])) return;
       card[metric[1]] = Number(metric[2]);
       continue;
     }
+    const check = /^ *check *= *function\(n\) return ([^"\\\x00-\x1f]{1,160}) end,? *$/u.exec(line);
+    if (check && !Object.hasOwn(card, "check")) { card.check = check[1]; continue; } // shown as text, only the board runs it
     const pair = /^ *(summary|condition|result|evidence|next|rerun) *= *"([^"\\\x00-\x1f]{1,160})",? *$/u.exec(line);
     if (!pair || Object.hasOwn(card, pair[1]) || !pair[2].trim()) return;
     card[pair[1]] = pair[2].trim();
@@ -8460,7 +8462,7 @@ var HaritaSekmesi = class extends Sekme {
       } catch {
         // Keep the last map until the next successful poll.
       } finally { this.checking = false; }
-    }, 15000);
+    }, 90000); // the board indexes only while idle (about 60 s), faster polling keeps interrupting it
   }
   onClose() {
     this.tur++;
@@ -8733,7 +8735,7 @@ var AlanSekmesi = class extends Sekme {
             } finally {
               tickBusy = false;
             }
-          }, 10000);
+          }, 60000); // each poll interrupts idle indexing on the board
           ic.createEl("h3", { text: "Saved Lua programs" });
           if (!programlar?.length) ic.createEl("p", { cls: "dugerior-kanit", text: durum && programlar ? "No programs saved on this board." : "Program list unavailable. Refresh to retry." });
           for (const p of programlar || []) {
@@ -9042,7 +9044,7 @@ var Ayarlar = class extends PluginSettingTab {
         });
       });
     } else if (a.kaynak === "kopru") {
-      metin("Bridge script", "Path to the local bridge. Its key stays beside the script.", "kopru", "~/…/synap_kopru.py");
+      metin("Bridge script", "Path to the local bridge. Its key stays beside the script.", "kopru", "~/…/dugerior_board.py");
       metin("Python", "Leave blank to detect Python.", "python", "/usr/bin/python3");
     } else {
       k.createEl("p", { text: "Uses the engine and memory folder from Dugerior setup. No notes are copied into this vault." });

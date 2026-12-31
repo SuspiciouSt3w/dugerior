@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: MIT
+--- a/target/esp32/cedar_link_esp32.c
++++ b/target/esp32/cedar_link_esp32.c
+@@ -339,6 +339,24 @@
+ /* ------------------------------------------------------------------ */
+ /* Transmitter                                                         */
+ /* ------------------------------------------------------------------ */
++
++/* Transmit power loop state for diagnostics, 0.25 dB unless noted. */
++void cedar_track(int v[10]);
++void cedar_track(int v[10])
++{
++    const struct cedar_phy *p = phy_state();
++
++    v[0] = p->cal.track_power;      /* correction, unbounded below */
++    v[1] = p->track_meas_power;     /* 1/16 dB */
++    v[2] = p->track_err;            /* 1/16 dB */
++    v[3] = p->track_passes;
++    v[4] = p->class_power[16];      /* 802.11b target */
++    v[5] = p->class_power[0];       /* 6 Mbps target */
++    v[6] = p->cur_pa_code;
++    v[7] = p->cal.backoff_anchor[1];
++    v[8] = p->cal.tx_atten[1][0];
++    v[9] = p->vdd_offset;
++}
+ 
+ CEDAR_RAM_ALWAYS
+ void tx_pwctrl_background(int apply, int print)

@@ -13,6 +13,8 @@
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/mount.h>
+#include <sys/stat.h>
+#include <stdlib.h>
 #include <sys/socket.h>
 #include <sys/syscall.h>
 #include <sys/sysinfo.h>
@@ -85,7 +87,10 @@ static void istek(int c)
 #define AGSIZ 300	/* s */
 #endif
 static int olum;	/* consecutive hafiza commands killed by signal 9 */
-static int kirli = 1, eski_dizin = 1, sakin;
+static int kirli = 1, sakin;
+static int adim;	/* idle work finished since the last edit: 1 map, 2 points, 3 lines, 4 discovery, 5 nearby notes */
+static char sonnot[160];	/* note of the last kaydet, its nearby notes go out with the next reply to kaydet */
+static const char *const hazir_yol[] = { NOTLAR "/.noktalar", NOTLAR "/.cizgiler" };
 static int ayni(const char *x, const char *y)
 {
 	char g[2][256]; int a = open(x, O_RDONLY | O_CLOEXEC), b = open(y, O_RDONLY | O_CLOEXEC), n, m, r = 0;
@@ -100,6 +105,16 @@ static int kos_birak(int f, char **a);
 #define DOLUYOR 160	/* KB */
 #endif
 static int bos_kb(void) { struct statfs v; return statfs(NOTLAR, &v) ? 9999 : (int)(v.f_bavail * (v.f_bsize >> 10)); }
+/* Save the output of one or two commands, replacing the file only if it changed. -1 if a request interrupted it. */
+static int yenile(const char *yol, char **a, char **b)
+{
+	char y[64]; int f, d; snprintf(y, sizeof y, "%s.yeni", yol);
+	if ((f = open(y, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644)) < 0) return 1;
+	d = kos_birak(f, a); if (!d && b) d = kos_birak(f, b);
+	if (close(f) && !d) d = 1;
+	if (d || ayni(y, yol)) unlink(y); else if (rename(y, yol)) d = 1;
+	return d;
+}
 static void kendi_kesfi(void)
 {
 	/* The pack is append-only. Reclaim old copies at low space, allowing 32 KB since cleanup to limit flash wear. */
@@ -109,13 +124,29 @@ static void kendi_kesfi(void)
 		temiz = bos_kb(); sayi("TRACE cleanup ", d); sayi(" before ", y); sayi(" after ", temiz); yaz(1, "\n");
 	}
 	static char *k[] = { "hafiza", "kesfet", NULL }, *b[] = { "hafiza", "bosluklar", NULL }, *h[] = { "hafiza", "dizin", "gerekirse", NULL };
-	/* map first, skip unchanged notes. Abort on request and restart when idle. */
-	int e = kos_birak(-1, h); sayi("TRACE map ", e < 0 ? 999999 : e); yaz(1, "\n"); if (e < 0) { kirli = 1; sakin = simdi(); return; }
-	int f = open(BULGU ".yeni", O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644), d; if (f < 0) return;
-	d = kos_birak(f, k); if (!d) d = kos_birak(f, b);	/* abort discovery too and restart when idle so requests never wait */
-	close(f); if (d == -1) { unlink(BULGU ".yeni"); kirli = 1; sakin = simdi(); return; }
-	eski_dizin = 0; if (d || ayni(BULGU ".yeni", BULGU)) unlink(BULGU ".yeni"); else rename(BULGU ".yeni", BULGU);
-	sayi("TRACE discovery ", d); yaz(1, "\n");
+	static char *n[] = { "hafiza", "noktalar", NULL }, *l[] = { "hafiza", "cizgiler", NULL };
+	/* Finished steps stay done until the next edit. Abort on request and continue when idle. */
+	if (!adim) {
+		int e = kos_birak(-1, h); sayi("TRACE map ", e < 0 ? 999999 : e); yaz(1, "\n"); if (e < 0) { kirli = 1; sakin = simdi(); return; }
+		adim = 1;
+	}
+	while (adim < 3) {	/* keep the two answers the map view asks for */
+		int e = yenile(hazir_yol[adim - 1], adim == 1 ? n : l, NULL);
+		if (e < 0) { kirli = 1; sakin = simdi(); return; }
+		if (e) return;
+		adim++;
+	}
+	if (adim < 4) {
+		int d = yenile(BULGU, k, b); if (d < 0) { kirli = 1; sakin = simdi(); return; }
+		adim = 4; sayi("TRACE discovery ", d); yaz(1, "\n");
+	}
+	if (adim > 4) return;
+	if (*sonnot) {
+		char *o[] = { "hafiza", "oner", sonnot, NULL };
+		int d = yenile(NOTLAR "/yakin.txt", o, NULL); if (d < 0) { kirli = 1; sakin = simdi(); return; }
+		sayi("TRACE nearby ", d); yaz(1, "\n"); *sonnot = 0;
+	}
+	adim = 5;
 }
 #endif
 #ifdef DHCP
@@ -193,23 +224,37 @@ static void dhcp(void)
 	D.durum = 1; dhcp_yolla(1); D.an = t + 2;
 }
 #endif
+#ifdef DHCP
+#include "iz.h"
+#endif
 #ifdef SIFRELI
 #include "sifreli.c"
 #endif
 #ifdef YAZILIR
 /* Like kos(), abort and return -1 on an incoming local or relay request. hafiza builds the new index separately so the old one survives. */
+#ifndef DHCP
 static int kapi;
+#endif
 static int kos_birak(int f, char **a)
 {
-	int d = 0; pid_t p; unsigned char h; temizle(); p = vfork();
+	int d = 0; pid_t p; temizle(); p = vfork();
 	if (!p) { if (f >= 0) { dup2(f, 1); dup2(f, 2); } execve("/hafiza", a, ortam); _exit(127); }
 	if (p < 0) return 1;
 	while (!waitpid(p, &d, WNOHANG)) {
 		struct pollfd q[2] = { { kapi, POLLIN }, { A.ws, POLLIN } }; poll(q, 2, 250);
-		if (q[1].revents && (recv(A.ws, &h, 1, MSG_PEEK | MSG_DONTWAIT) != 1 || (h & 15) != 2)) { aktar_ileti(); q[1].revents = 0; }	/* poll or disconnect only */
-		if (q[0].revents || q[1].revents) { kill(p, SIGKILL); waitpid(p, &d, 0); return -1; }
+		if (q[1].revents) { if (aktar_ileti() == 1) A.yeni = 1; q[1].revents = A.yeni; }	/* late frames of a finished session do not count */
+		nabiz(); iz_at();
+		if (q[0].revents || q[1].revents || (A.ws < 0 && A.kurulu && D.adres && simdi() >= A.an)) {	/* reconnecting beats idle work */ kill(p, SIGKILL); waitpid(p, &d, 0); return -1; }
 	}
 	return d;
+}
+#endif
+#ifdef DHCP
+/* The network is in sight but does not hear two attempts. Only a chip reset helps. After three such resets in a row the cause is elsewhere. */
+static int sagir_mi(void)
+{
+	char t[256] = "", *p; struct ifreq r = { .ifr_name = AG_ADI }; r.ifr_data = t;
+	return IZ[4] < 3 && !ioctl(D.ag, SIOCDEVPRIVATE + 5, &r) && (p = strstr(t, " deaf ")) && atoi(p + 6) >= 2;
 }
 #endif
 int main(void)
@@ -219,11 +264,17 @@ int main(void)
 	struct ifreq r = { .ifr_name = "lo", .ifr_flags = IFF_UP };
 	bellek("\nTRACE boot");
 	signal(SIGPIPE, SIG_IGN);
+#if defined(SIFRELI) && defined(DHCP)
+	isik_baslat();
+#endif
 #ifdef HOG	/* simulate the board's memory limit for diagnostics */
 	memset(mmap(NULL, HOG, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0), 1, HOG);
 #endif
 #ifdef YAZILIR
 	v = mount("mtd:notlar", "/notlar", "jffs2", MS_NOATIME, NULL); sayi("TRACE notes partition ", v ? 1 : 0); bellek(""); v = 2048;
+#ifdef DHCP
+	iz_ac();
+#endif
 #endif
 	s = socket(AF_INET, SOCK_STREAM, 0); ioctl(s, SIOCSIFFLAGS, &r);
 	setsockopt(s, SOL_SOCKET, SO_RCVBUF, &v, 4); setsockopt(s, SOL_SOCKET, SO_SNDBUF, &v, 4); v = 1; setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &v, 4);
@@ -237,7 +288,7 @@ int main(void)
 #ifdef SIFRELI
 	if (!anahtar_oku()) { yaz(1, "TRACE no key, port closed\n"); for (;;) sleep(60); }
 #endif
-	if (bind(s, (void *)&a, sizeof a) || listen(s, 2)) yaz(1, "listen failed\n");
+	if (bind(s, (void *)&a, sizeof a) || listen(s, 3)) yaz(1, "listen failed\n");
 	bellek("TRACE listening");
 #ifdef YAZILIR
 	kapi = s;
@@ -259,16 +310,24 @@ int main(void)
 #ifdef DHCP
 		struct pollfd p[3] = { { s, POLLIN }, { D.s, POLLIN }, { A.ws, POLLIN } };
 		if (D.s < 0) { D.ag = s; dhcp_ac(); continue; }
-		dhcp(); poll(p, 3, 1000); aktar_bak(p[2].revents);
+		iz_at(); iz_is("bos");
+		dhcp();
+#ifdef SIFRELI
+        ag_tur(simdi(),D.adres!=0);
+#endif
+        poll(p, 3, A.yeni ? 0 : 1000); aktar_bak(p[2].revents);
 		if (!(p[0].revents & POLLIN)) {
 #ifdef YAZILIR
 			/* Recover with a clean restart (13 s) after AGSIZ seconds offline or three consecutive out-of-memory kills. */
 			static long agli; if (D.adres || !agli) agli = simdi();
-			if (simdi() - agli >= AGSIZ || (olum >= 3 && simdi() - sakin >= 5)) {	/* save the reason when running without a serial console */
-				const char *n = olum >= 3 ? "TRACE recovery: memory\n" : "TRACE recovery: offline\n"; int f = open(NOTLAR "/toparlan.txt", O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+			if (D.adres) IZ[4] = 0;
+			int sagir = !D.adres && simdi() - agli >= 10 && sagir_mi();
+			if (sagir) IZ[4]++;
+			if (sagir || simdi() - agli >= AGSIZ || (olum >= 3 && simdi() - sakin >= 5)) {	/* save the reason when running without a serial console */
+				const char *n = olum >= 3 ? "TRACE recovery: memory\n" : sagir ? "TRACE recovery: radio\n" : "TRACE recovery: offline\n"; int f = open(NOTLAR "/toparlan.txt", O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
 				yaz(1, n); if (f >= 0) { yaz(f, n + 6); fsync(f); close(f); } yeniden_basla();
 			}
-			if (kirli && D.adres && simdi() - sakin >= SAKIN) { kirli = 0; kendi_kesfi(); }
+			if (kirli && D.adres && (A.ws >= 0 || !A.kurulu) && simdi() - sakin >= SAKIN) { kirli = 0; kendi_kesfi(); }
 #endif
 			continue;
 		}
@@ -276,6 +335,9 @@ int main(void)
 		c = accept(s, NULL, NULL); if (c < 0) { sleep(1); continue; } 
 #ifdef SIFRELI
 		sifreli_istek(c); crypto_wipe(&T, sizeof T);
+#ifdef DHCP
+		istek_bitti();
+#endif
 #else
 		istek(c);
 #endif

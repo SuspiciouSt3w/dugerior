@@ -12,7 +12,8 @@
 #define SYNAP_AG_TEMIZLE	(SIOCDEVPRIVATE + 4)
 #define SYNAP_AG_KAYIT	(SIOCDEVPRIVATE + 5)	/* write at most SYNAP_AG_KAYIT_BOY bytes of diagnostic text */
 #define SYNAP_AG_KIMLIK	(SIOCDEVPRIVATE + 6)	/* use the next fallback MAC at boot and return its index, 0 for factory */
-#define SYNAP_AG_KAYIT_BOY	200
+#define SYNAP_AG_ISIK (SIOCDEVPRIVATE + 7) /* unsigned seconds, 0 clears GPIO2 */
+#define SYNAP_AG_KAYIT_BOY	240
 
 struct synap_ag_ayar {
 	char ssid[33];		/* up to 32 bytes plus NUL */

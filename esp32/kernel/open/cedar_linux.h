@@ -30,3 +30,7 @@ bool cedar_diag_verbose(void);
 void cedar_diag_set_stage(const char *stage);
 void cedar_diag_fail(const char *src, int err, int reason, unsigned int retry_s);
 void cedar_diag_carrier_up(void);
+unsigned cedar_deaf(void);
+struct cedar_tx_stats { u32 retry; u16 deauth; u8 rate; };
+void cedar_read_tx(struct cedar_tx_stats *out);
+void cedar_track(int v[10]);
